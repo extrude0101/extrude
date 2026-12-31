@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141315">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <meta name="description" content="EXTRUDE workspace — draw scaled walls in millimetres, add openings and furniture, review preliminary room checks, and explore your plan in 3D.">
+  <title>EXTRUDE — Workspace</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="planner.css">
+</head>
+<body>
+  <div class="app-shell" data-app-shell>
+    <!-- Top Workspace Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="brand" href="../" title="Back to EXTRUDE home" aria-label="Back to EXTRUDE home">
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 1.75L18 6.35V13.65L10 18.25L2 13.65V6.35L10 1.75Z" fill="none" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M10 1.75V10.15M10 10.15L18 6.35M10 10.15L2 6.35" fill="none" stroke="currentColor" stroke-width="1.15" opacity="0.65"/>
+            <path d="M10 10.15L18 6.35V13.65L10 18.25Z" fill="#8D465A" opacity="0.9"/>
+          </svg>
+          <span class="brand-wordmark">EXTRUDE</span>
+        </a>
+        <span class="v-rule" aria-hidden="true"></span>
+        <label class="sr-only" for="plan-title-input">Project title</label>
+        <input id="plan-title-input" class="plan-title" type="text" value="Untitled plan" spellcheck="false" autocomplete="off">
+        <button type="button" class="icon-btn projects-btn hide-sm" data-action="projects-menu" aria-haspopup="dialog" title="Recent projects">Projects</button>
+      </div>
+
+      <!-- Center View Mode Switcher -->
+      <div class="mode-switcher" role="tablist" aria-label="View mode">
+        <span class="mode-indicator" data-mode-indicator aria-hidden="true"></span>
+        <button type="button" class="mode-btn is-active" role="tab" aria-selected="true" data-mode="2d">2D Plan</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="3d">3D Orbit</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="walk">Walk</button>
+      </div>
+
+      <!-- Right Actions -->
+      <div class="topbar-right">
+        <button type="button" class="icon-btn" data-action="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>Undo</button>
+        <button type="button" class="icon-btn hide-xs" data-action="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>Redo</button>
+        <span class="v-rule hide-md" aria-hidden="true"></span>
+        <button type="button" class="icon-btn hide-md" data-action="canvas-theme" title="Toggle light/dark drafting canvas" aria-label="Toggle drafting canvas theme" data-theme-btn>Paper</button>
+        <button type="button" class="icon-btn hide-md" data-action="lighting-mood" title="Toggle day / evening lighting mood" aria-label="Toggle lighting mood" data-mood-btn>Evening</button>
+        <button type="button" class="icon-btn hide-md" data-action="present" title="Clean presentation mode (P)" aria-label="Toggle presentation mode">Present</button>
+        <button type="button" class="icon-btn hide-sm" data-action="tour" title="Replay quick tour" aria-label="Quick tour">Tour</button>
+        <button type="button" class="icon-btn hide-sm" data-action="palette" title="Command palette (Ctrl+K)" aria-label="Open command palette">
+          <span>Cmd</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <button type="button" class="btn-export" data-action="export-menu" aria-haspopup="menu" aria-expanded="false">Export</button>
+        <button type="button" class="icon-btn inspector-toggle" data-action="toggle-panel" aria-expanded="false" aria-label="Toggle side panel">Panel</button>
+      </div>
+
+      <!-- Export Dropdown -->
+      <div class="export-menu" data-export-menu role="menu" hidden>
+        <button type="button" role="menuitem" data-action="export-sheet">Export plan sheet PNG (title block)</button>
+        <button type="button" role="menuitem" data-action="export-svg">Export vector SVG plan</button>
+        <button type="button" role="menuitem" data-action="export-dxf">Export CAD DXF (AutoCAD R12)</button>
+        <button type="button" role="menuitem" data-action="print-pdf">Print / Save as PDF</button>
+        <button type="button" role="menuitem" data-action="export-png">Export current view PNG</button>
+        <button type="button" role="menuitem" data-action="export-json">Export JSON project</button>
+        <button type="button" role="menuitem" data-action="import-json">Import JSON project…</button>
+        <div class="menu-sep"></div>
+        <button type="button" role="menuitem" data-action="import-underlay">Import tracing image…</button>
+        <button type="button" role="menuitem" data-action="duplicate-project">Duplicate project</button>
+        <button type="button" role="menuitem" data-action="new-blank">New blank room</button>
+      </div>
+      <input type="file" accept="application/json,.json" data-import-input hidden>
+      <input type="file" accept="image/png,image/jpeg,image/webp" data-underlay-input hidden>
+    </header>
+
+    <!-- Main Studio Body -->
+    <div class="studio-body">
+      <!-- Compact Left Tool Rail -->
+      <aside class="tool-rail" aria-label="Drafting tools">
+        <button type="button" class="tool-btn is-active" data-tool="select" title="Select & move (V) · Shift+click multi-select">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M4.5 3L15.5 10.2L10.3 11.4L8.2 16.5L4.5 3Z"/>
+          </svg>
+          <span>Select</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="wall" title="Draw wall (W)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M3.5 15.5L16.5 4.5"/>
+            <rect x="2" y="14" width="3" height="3" fill="currentColor"/>
+            <rect x="15" y="3" width="3" height="3" fill="currentColor"/>
+          </svg>
+          <span>Wall</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="door" title="Place door on wall (D)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <line x1="4" y1="15.5" x2="16" y2="15.5" stroke-dasharray="2 2"/>
+            <line x1="5" y1="15.5" x2="5" y2="5.5"/>
+            <path d="M5 5.5A10 10 0 0 1 15 15.5" stroke="#BC7183"/>
+          </svg>
+          <span>Door</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="window" title="Place window on wall (N)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <line x1="2.5" y1="10" x2="17.5" y2="10"/>
+            <rect x="6" y="7" width="8" height="6" fill="var(--bg)" stroke="#BC7183"/>
+            <line x1="6" y1="10" x2="14" y2="10" stroke="#BC7183"/>
+          </svg>
+          <span>Window</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="vent" title="Mark exhaust/supply vent point">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+            <circle cx="10" cy="10" r="6" stroke="#BC7183"/>
+            <path d="M7 10H13M10 7V13"/>
+          </svg>
+          <span>Vent</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="light" title="Add ceiling light fixture (L)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+            <circle cx="10" cy="10" r="4" stroke="#E8BD84"/>
+            <path d="M10 2.5V4.5M10 15.5V17.5M2.5 10H4.5M15.5 10H17.5M4.7 4.7L6.1 6.1M13.9 13.9L15.3 15.3M15.3 4.7L13.9 6.1M6.1 13.9L4.7 15.3" stroke="#E8BD84"/>
+          </svg>
+          <span>Light</span>
+        </button>
+        <span class="rail-sep" aria-hidden="true"></span>
+        <button type="button" class="tool-btn" data-action="fit-view" title="Fit plan to screen (F)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13"/>
+          </svg>
+          <span>Fit</span>
+        </button>
+        <button type="button" class="tool-btn" data-action="toggle-ortho" title="Toggle orthogonal wall lock (O)" data-ortho-btn>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M4 16V4H16"/>
+            <path d="M4 12H8V16" stroke="#BC7183"/>
+          </svg>
+          <span data-ortho-label>Ortho</span>
+        </button>
+        <button type="button" class="tool-btn" data-action="toggle-snap" title="Cycle grid snap" data-snap-btn>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+            <path d="M4 4H16V16H4Z" opacity="0.45"/>
+            <circle cx="10" cy="10" r="2.2" fill="#BC7183" stroke="none"/>
+          </svg>
+          <span data-snap-label>100mm</span>
+        </button>
+        <button type="button" class="tool-btn" data-action="toggle-dims" title="Toggle clean dimensions" data-dims-btn>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+            <line x1="3" y1="10" x2="17" y2="10"/>
+            <line x1="3" y1="7" x2="3" y2="13"/>
+            <line x1="17" y1="7" x2="17" y2="13"/>
+          </svg>
+          <span>Dims</span>
+        </button>
+      </aside>
+
+      <!-- Main Drafting / 3D Canvas Viewport -->
+      <main class="viewport" data-viewport>
+        <canvas id="planner-canvas" tabindex="0" aria-label="EXTRUDE drafting and 3D room canvas"></canvas>
+
+        <!-- Floor Switcher Bar (top-left of canvas) -->
+        <div class="floor-bar" data-floor-bar role="region" aria-label="Floor levels">
+          <div class="floor-tabs" data-floor-tabs></div>
+          <button type="button" class="floor-add-btn" data-action="add-floor" title="Add next floor above (copies outer walls)">+ Floor</button>
+          <button type="button" class="floor-opt-btn" data-action="toggle-floor-ghost" aria-pressed="true" title="Show floor below ghost outline in 2D" data-ghost-btn>Ghost</button>
+          <button type="button" class="floor-opt-btn" data-action="toggle-stack-3d" aria-pressed="true" title="Stack all floors in 3D Orbit" data-stack-btn>Stack 3D</button>
+        </div>
+
+        <!-- Exact Wall Length Input Bar (shown while drawing a wall) -->
+        <form class="wall-length-bar" data-wall-length-form hidden>
+          <label for="wall-length-input">Length (mm)</label>
+          <input id="wall-length-input" type="number" min="150" max="30000" step="10" placeholder="3200">
+          <button type="submit">Apply</button>
+          <button type="button" data-action="cancel-wall">Esc</button>
+        </form>
+
+        <!-- 3D Camera Presets (shown in 3D Orbit / Walk) -->
+        <div class="cam-presets" data-cam-presets hidden>
+          <button type="button" data-cam-preset="top">Top</button>
+          <button type="button" data-cam-preset="axon">Axon</button>
+          <button type="button" data-cam-preset="room">Room</button>
+          <button type="button" data-cam-preset="eye">Eye</button>
+          <button type="button" data-cam-preset="reset">Reset</button>
+        </div>
+
+        <!-- Contextual Canvas Overlay Toggles (2D) -->
+        <div class="overlay-bar" data-overlay-bar>
+          <button type="button" data-overlay="airflow" aria-pressed="false" title="Toggle Illustrative airflow (not CFD)">Airflow</button>
+          <button type="button" data-overlay="loads" aria-pressed="false" title="Toggle preliminary load mass heatmap">Mass</button>
+          <button type="button" data-overlay="compass" aria-pressed="false" title="Toggle illustrative north arrow">North</button>
+        </div>
+
+        <!-- Illustrative Airflow Controls & Legend (explicitly NOT CFD) -->
+        <div class="airflow-panel" data-airflow-panel hidden role="region" aria-label="Illustrative airflow controls">
+          <div class="af-head">
+            <span>Illustrative airflow</span>
+            <span>Not CFD</span>
+          </div>
+          <p class="af-note">Conceptual streamlines between marked openings and vents. Not a ventilation adequacy calculation or code compliance.</p>
+          <div class="af-row">
+            <label for="af-speed">Speed</label>
+            <input id="af-speed" type="range" min="0.2" max="2.4" step="0.1" value="1" data-af-speed>
+          </div>
+          <div class="af-row">
+            <span>Direction</span>
+            <button type="button" data-af-reverse aria-pressed="false">Normal</button>
+          </div>
+          <div class="af-legend">
+            <span><i class="af-dot" style="background:#7ea882"></i>Inlet / supply</span>
+            <span><i class="af-dot" style="background:#b96a7d"></i>Exhaust</span>
+          </div>
+        </div>
+
+        <!-- Presentation Mode Exit Pill -->
+        <button type="button" class="present-exit" data-action="present" hidden>Exit presentation · P</button>
+
+        <!-- Contextual Hint -->
+        <div class="viewport-hint" data-viewport-hint>
+          Click to select · Drag to move · Shift+click multi-select
+        </div>
+
+        <div class="walk-controls" data-walk-controls hidden>
+          <span>WASD / Arrows</span><span class="sep">/</span><span>Drag to look</span><span class="sep">/</span><span>Eye 1 650 mm</span>
+        </div>
+
+        <!-- Empty Plan Helper State -->
+        <div class="empty-state" data-empty-state hidden>
+          <p class="empty-eyebrow">Empty drafting sheet</p>
+          <h2>No walls on this sheet yet.</h2>
+          <p>Start sketching to scale, load a starter layout, or take the 4-step tour.</p>
+          <div class="empty-actions">
+            <button type="button" class="btn-solid" data-action="start-wall-empty">Draw a wall</button>
+            <button type="button" class="btn-outline" data-load-template="studio-retreat">Load Studio retreat</button>
+          </div>
+        </div>
+
+        <!-- Optional Guided Tour Card -->
+        <aside class="tour-card" data-tour-card role="dialog" aria-label="Quick guided tour" hidden>
+          <div class="tour-head">
+            <span class="mono-accent" data-tour-step-label>Step 1 of 4</span>
+            <button type="button" class="tour-skip" data-tour-dismiss>Skip tour</button>
+          </div>
+          <h3 data-tour-title>Draw a wall</h3>
+          <p data-tour-copy>Select the Wall tool, click a start point, move your cursor, and click again (or type an exact mm length).</p>
+          <div class="tour-foot">
+            <button type="button" class="tour-nav" data-tour-prev>Back</button>
+            <button type="button" class="btn-solid btn-xs" data-tour-next>Next</button>
+          </div>
+        </aside>
+
+        <!-- Toast Feedback -->
+        <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
+      </main>
+
+      <!-- Reopen Edge Handle (shown when desktop panel is collapsed) -->
+      <button type="button" class="panel-reopen-tab" data-panel-expand hidden aria-label="Expand side panel">Panel «</button>
+
+      <!-- Right Contextual Panel -->
+      <aside class="inspector" data-inspector aria-label="Library, inspector, room checks, and settings">
+        <div class="panel-resizer" data-panel-resizer role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0"></div>
+        <div class="panel-head-bar">
+          <span class="panel-head-title">Workspace panel</span>
+          <div class="panel-head-actions">
+            <button type="button" class="snap-height-btn" data-panel-snap title="Cycle sheet height (Compact / Half / Full)" aria-label="Cycle panel height">Half</button>
+            <button type="button" class="panel-collapse-btn" data-panel-collapse title="Collapse panel" aria-label="Collapse side panel">Hide »</button>
+          </div>
+        </div>
+        <div class="panel-tabs" role="tablist">
+          <button type="button" class="panel-tab is-active" role="tab" aria-selected="true" data-panel-tab="library">Library</button>
+          <button type="button" class="panel-tab" role="tab" aria-selected="false" data-panel-tab="inspect">Inspect</button>
+          <button type="button" class="panel-tab" role="tab" aria-selected="false" data-panel-tab="checks">Checks <span class="check-badge" data-checks-badge></span></button>
+          <button type="button" class="panel-tab" role="tab" aria-selected="false" data-panel-tab="room">Room</button>
+        </div>
+
+        <div class="panel-body">
+          <!-- Categorized Furniture Library -->
+          <section class="panel-pane" data-panel-pane="library">
+            <label class="sr-only" for="catalog-search">Search furniture</label>
+            <input id="catalog-search" class="search-input" type="search" placeholder="Search beds, desks, kitchen…" autocomplete="off" data-catalog-search>
+            <div class="cat-strip" data-category-strip role="group" aria-label="Furniture categories"></div>
+            <div class="recent-wrap" data-recent-wrap hidden>
+              <h2 class="panel-heading">Recently placed</h2>
+              <div class="recent-strip" data-recent-list></div>
+            </div>
+            <div class="catalog-list" data-catalog-list></div>
+            <p class="panel-footnote">All 30 items currently use normalized first-party <strong>Procedural 3D</strong> geometry (no bundled external GLB meshes yet). See INTEGRATION_GUIDE.md &amp; ASSET_CREDITS.md to bundle CC0 Kenney Furniture Kit.</p>
+          </section>
+
+          <!-- Selected Object Inspector -->
+          <section class="panel-pane" data-panel-pane="inspect" hidden>
+            <div data-inspector-content>
+              <p class="panel-empty">Select a wall, opening, vent, or furniture item to edit exact millimetre values, finish, mass (kg), lock, or visibility.</p>
+            </div>
+          </section>
+
+          <!-- Preliminary Room Checks -->
+          <section class="panel-pane" data-panel-pane="checks" hidden>
+            <div class="checks-disclaimer">
+              <strong>Preliminary planning aids.</strong> Layout review &amp; load awareness only — not certified engineering or code compliance.
+            </div>
+            <div class="checks-summary" data-checks-summary></div>
+            <div class="checks-list" data-checks-list></div>
+          </section>
+
+          <!-- Room Settings, Materials, Underlay & Templates -->
+          <section class="panel-pane" data-panel-pane="room" hidden>
+            <h2 class="panel-heading">Rooms (labels &amp; zones)</h2>
+            <div class="rooms-list" data-rooms-list></div>
+            <div class="inline-actions">
+              <button type="button" class="insp-btn" data-action="add-room">Add room</button>
+              <button type="button" class="insp-btn" data-action="merge-rooms">Merge last</button>
+            </div>
+
+            <div class="section-sep">
+              <h2 class="panel-heading">Scale &amp; dimensions</h2>
+              <div class="field-row">
+                <label class="field">
+                  <span>Display unit</span>
+                  <select data-setting="unit">
+                    <option value="mm">Millimetres (mm)</option>
+                    <option value="cm">Centimetres (cm)</option>
+                    <option value="m">Metres (m)</option>
+                    <option value="ft">Feet (ft)</option>
+                    <option value="ftin">Feet &amp; inches (ft/in)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Ceiling height (mm)</span>
+                  <input type="number" min="2100" max="4200" step="50" data-setting="ceilingHeight" value="2700">
+                </label>
+              </div>
+              <label class="field">
+                <span>Material palette</span>
+                <select data-setting="palette">
+                  <option value="default">Studio Ash (default)</option>
+                  <option value="limestone">Warm Limestone</option>
+                  <option value="charcoal">Monolith Slate</option>
+                </select>
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>Floor type</span>
+                  <select data-setting="floorType">
+                    <option value="">Not specified</option>
+                    <option value="Timber joist">Timber joist</option>
+                    <option value="Concrete slab">Concrete slab</option>
+                    <option value="Raised floor">Raised floor</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>North (°)</span>
+                  <input type="number" min="0" max="359" step="5" placeholder="e.g. 0" data-setting="northDeg">
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Occupancy</span>
+                  <input type="number" min="0" max="50" step="1" placeholder="e.g. 2" data-setting="occupancy">
+                </label>
+                <label class="field">
+                  <span>Target L/s</span>
+                  <input type="number" min="0" max="500" step="5" placeholder="optional" data-setting="targetAirflowLps">
+                </label>
+              </div>
+            </div>
+
+            <div class="section-sep" data-underlay-panel>
+              <h2 class="panel-heading">Tracing underlay</h2>
+              <p class="panel-note">Import a PNG/JPG/WebP sketch behind the plan, then set scale from a known dimension.</p>
+              <div class="inline-actions">
+                <button type="button" class="insp-btn" data-action="import-underlay">Import image…</button>
+                <button type="button" class="insp-btn" data-action="clear-underlay" hidden data-underlay-clear>Remove</button>
+              </div>
+              <div data-underlay-controls hidden style="margin-top:0.6rem">
+                <label class="field">
+                  <span>Opacity</span>
+                  <input type="range" min="0.1" max="0.9" step="0.05" value="0.35" data-underlay-opacity>
+                </label>
+                <label class="field">
+                  <span>Width in real mm (scale calibration)</span>
+                  <input type="number" min="500" max="40000" step="100" value="8000" data-underlay-width>
+                </label>
+              </div>
+            </div>
+
+            <div class="section-sep">
+              <h2 class="panel-heading">Starter templates</h2>
+              <div class="tpl-list">
+                <button type="button" class="tpl-btn" data-load-template="studio-retreat">
+                  <span class="tpl-code">T—01</span><span class="tpl-name">Studio retreat</span><span class="tpl-meta">2 rooms · 32.6 m² · 14 items</span>
+                </button>
+                <button type="button" class="tpl-btn" data-load-template="one-bedroom">
+                  <span class="tpl-code">T—02</span><span class="tpl-name">One bedroom</span><span class="tpl-meta">3 rooms · 47.0 m² · 18 items</span>
+                </button>
+                <button type="button" class="tpl-btn" data-load-template="shared-studio">
+                  <span class="tpl-code">T—03</span><span class="tpl-name">Shared studio</span><span class="tpl-meta">2 rooms · 34.6 m² · 17 items</span>
+                </button>
+              </div>
+            </div>
+
+            <p class="panel-footnote">Plans are saved in this browser only (device- and browser-specific storage). Export JSON to back up or share.</p>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Slim Status Bar -->
+    <footer class="statusbar">
+      <div class="status-left">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span data-save-status>Saved locally</span>
+      </div>
+      <div class="status-stats">
+        <label class="sr-only" for="status-unit-select">Measurement unit</label>
+        <select id="status-unit-select" class="status-unit" data-status-unit title="Change measurement unit (mm / cm / m / ft / in)">
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m">m</option>
+          <option value="ft">ft</option>
+          <option value="ftin">ft/in</option>
+        </select>
+        <span class="sep">/</span>
+        <span data-stat-footprint>7 240 × 4 500 mm</span>
+        <span class="sep">/</span>
+        <span data-stat-area>32.6 m²</span>
+        <span class="sep hide-sm">/</span>
+        <span class="hide-sm" data-stat-perim>23.5 m perim</span>
+        <span class="sep">/</span>
+        <span data-stat-items>14 items</span>
+        <span class="sep hide-md">/</span>
+        <span class="hide-md" data-stat-cursor>0, 0 mm</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- First-Run Welcome Sheet -->
+  <div class="modal-backdrop" data-welcome-backdrop hidden></div>
+  <div class="dialog-sheet" role="dialog" aria-modal="true" aria-labelledby="welcome-heading" data-welcome-modal hidden>
+    <div class="dialog-head">
+      <span class="mono-accent">EXTRUDE Workspace</span>
+      <button type="button" class="cmd-esc" data-welcome-close aria-label="Close welcome dialog">Close ×</button>
+    </div>
+    <h2 id="welcome-heading" class="dialog-title">How would you like to start?</h2>
+    <p class="dialog-sub">Pick a blank room, start from a measured template, or take a quick 4-step walkthrough. Plans stay saved in this browser.</p>
+    <div class="welcome-choices">
+      <button type="button" class="choice-btn" data-welcome-choice="blank">
+        <span class="mono-accent">01</span>
+        <strong>Blank room</strong>
+        <span>Start with an empty 6 000 × 4 500 mm drafting room ready to edit.</span>
+      </button>
+      <button type="button" class="choice-btn" data-welcome-choice="template">
+        <span class="mono-accent">02</span>
+        <strong>Starter template</strong>
+        <span>Open Studio retreat (32.6 m², 14 items) and customize it.</span>
+      </button>
+      <button type="button" class="choice-btn" data-welcome-choice="tour">
+        <span class="mono-accent">03</span>
+        <strong>Quick tour</strong>
+        <span>Learn walls, openings, furniture, and 3D views in under a minute.</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Recent Projects Manager Dialog -->
+  <div class="modal-backdrop" data-projects-backdrop hidden></div>
+  <div class="dialog-sheet" role="dialog" aria-modal="true" aria-labelledby="projects-heading" data-projects-modal hidden>
+    <div class="dialog-head">
+      <span class="mono-accent">Local projects</span>
+      <button type="button" class="cmd-esc" data-projects-close aria-label="Close projects dialog">Close ×</button>
+    </div>
+    <h2 id="projects-heading" class="dialog-title">Saved on this device</h2>
+    <p class="dialog-sub">Browser storage is specific to this device and browser. Export JSON anytime for backup.</p>
+    <ul class="projects-list" data-projects-list></ul>
+    <div class="dialog-foot">
+      <button type="button" class="btn-outline" data-action="duplicate-project">Duplicate current</button>
+      <button type="button" class="btn-solid" data-action="new-blank">New blank room</button>
+    </div>
+  </div>
+
+  <!-- Command Palette (Ctrl/Cmd + K) -->
+  <div class="cmd-backdrop" data-cmd-backdrop hidden></div>
+  <div class="cmd-palette" role="dialog" aria-modal="true" aria-label="Command palette" data-cmd-palette hidden>
+    <div class="cmd-search-wrap">
+      <span class="cmd-prefix" aria-hidden="true">&gt;</span>
+      <input type="text" class="cmd-input" data-cmd-input placeholder="Search tools, views, rooms, checks, or furniture…" autocomplete="off" spellcheck="false">
+      <button type="button" class="cmd-esc" data-cmd-close>ESC</button>
+    </div>
+    <ul class="cmd-results" data-cmd-results role="listbox"></ul>
+  </div>
+
+  <script src="sync.js"></script>
+  <script src="catalog.js"></script>
+  <script src="checks.js"></script>
+  <script src="planner.js"></script>
+</body>
+</html>
