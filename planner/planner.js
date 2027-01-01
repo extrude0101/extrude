@@ -439,7 +439,7 @@
     showDims: true,
     overlays: { airflow: false, loads: false, compass: false },
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
-    cfd3d: { active: false, slice: 0.48, uInMs: 1.5 },
+    cfd3d: { active: false, slice: 0.48, uInMs: 1.5, deltaTC: 6, colorMode: 'speed' },
     osnap: null,
     topo: null,
     showFloorGhost: true,
@@ -537,6 +537,12 @@
   const cfd3dTauEl = document.querySelector('[data-cfd3d-tau]');
   const cfd3dAchEl = document.querySelector('[data-cfd3d-ach]');
   const cfd3dLpsEl = document.querySelector('[data-cfd3d-lps]');
+  const cfd3dTmaxEl = document.querySelector('[data-cfd3d-tmax]');
+  const cfd3dBuoyEl = document.querySelector('[data-cfd3d-buoy]');
+  const cfd3dThreadEl = document.querySelector('[data-cfd3d-thread]');
+  const cfd3dDt = document.querySelector('[data-cfd3d-dt]');
+  const cfd3dColorModeBtn = document.querySelector('[data-cfd3d-color-mode]');
+  const cfd3dLegendEl = document.querySelector('[data-cfd3d-legend]');
   const cadTopoStatsEl = document.querySelector('[data-cad-topo-stats]');
   const syncAutoRoomsBtn = document.querySelector('[data-action="sync-auto-rooms"]');
   const inspectorContent = document.querySelector('[data-inspector-content]');
@@ -1310,8 +1316,8 @@
 
     // Live 3D D3Q19 Lattice-Boltzmann CFD velocity vectors
     if (state.cfd3d.active && window.EXTRUDE_CFD3D) {
-      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, b, state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
-      s3.drawIn3D(ctx, proj, state.plan.ceilingHeight || 2700, state.cfd3d.slice);
+      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, b, state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC);
+      s3.drawIn3D(ctx, proj, state.plan.ceilingHeight || 2700, state.cfd3d.slice, state.cfd3d.colorMode);
     }
   }
 
@@ -1416,22 +1422,36 @@
       }
     }
     if (state.mode === '3d' && state.cfd3d.active && window.EXTRUDE_CFD3D) {
-      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
-      s3.step(1);
+      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC);
+      s3.step(2);
       if ((lbmStatFrame++ % 6) === 0 && cfd3dGridEl) {
         const st = s3.getStats();
-        cfd3dGridEl.textContent = st.grid;
-        cfd3dIterEl.textContent = String(st.iterations);
-        cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
-        cfd3dReEl.textContent = String(st.reynolds);
-        cfd3dResEl.textContent = st.residual.toFixed(4);
-        cfd3dTauEl.textContent = (st.tauEff || st.tau).toFixed(2);
-        if (CAD && cfd3dAchEl && cfd3dLpsEl) {
-          const vol = state.topo && state.topo.totalVolumeM3 > 5 ? state.topo.totalVolumeM3 : 0;
-          const vm = CAD.computeVentilationMetrics(s3, vol, state.plan);
-          if (vm) {
-            cfd3dAchEl.textContent = vm.ach.toFixed(1);
-            cfd3dLpsEl.textContent = `${Math.round(vm.flowLps)} L/s`;
+        if (st) {
+          cfd3dGridEl.textContent = st.grid;
+          cfd3dIterEl.textContent = String(st.iterations);
+          cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
+          cfd3dReEl.textContent = String(st.reynolds);
+          cfd3dResEl.textContent = st.residual.toFixed(4);
+          cfd3dTauEl.textContent = (st.tauEff || st.tau).toFixed(3);
+          if (cfd3dTmaxEl && Number.isFinite(st.tMaxC)) cfd3dTmaxEl.textContent = `${st.tMaxC.toFixed(1)}°C`;
+          if (cfd3dBuoyEl) cfd3dBuoyEl.textContent = state.cfd3d.deltaTC > 0 ? 'Buoyant' : 'Isotherm';
+          if (cfd3dThreadEl) cfd3dThreadEl.textContent = st.worker ? 'Worker' : 'Sync';
+          if (CAD && cfd3dAchEl && cfd3dLpsEl) {
+            const vol = state.topo && state.topo.totalVolumeM3 > 5 ? state.topo.totalVolumeM3 : 0;
+            let achVal = 0, lpsVal = 0;
+            if (st.uInMeanMs !== undefined) {
+              const extOps = (state.plan.openings || []).filter((o) => o.type === 'window' || o.isExterior);
+              const effOpenM2 = Math.max(0.5, extOps.reduce((s, o) => s + ((o.width || 1200) * (o.height || 1400)) / 1e6, 0) * 0.5);
+              const uEff = ((st.uInMeanMs || 0) + (st.uOutMeanMs || st.uInMeanMs || 0)) * 0.5;
+              const qM3s = 0.61 * (effOpenM2 * 0.45) * uEff;
+              lpsVal = qM3s * 1000;
+              achVal = (qM3s * 3600) / Math.max(10, vol || 80);
+            } else {
+              const vm = CAD.computeVentilationMetrics(s3, vol, state.plan);
+              if (vm) { achVal = vm.ach; lpsVal = vm.flowLps; }
+            }
+            cfd3dAchEl.textContent = achVal.toFixed(1);
+            cfd3dLpsEl.textContent = `${Math.round(lpsVal)} L/s`;
           }
         }
       }
@@ -2616,7 +2636,22 @@
   cfd3dSlice && cfd3dSlice.addEventListener('input', () => { state.cfd3d.slice = Number(cfd3dSlice.value) || 0.48; });
   cfd3dSpeed && cfd3dSpeed.addEventListener('input', () => {
     state.cfd3d.uInMs = Number(cfd3dSpeed.value) || 1.5;
-    window.EXTRUDE_CFD3D?.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
+    window.EXTRUDE_CFD3D?.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC);
+  });
+  cfd3dDt && cfd3dDt.addEventListener('input', () => {
+    state.cfd3d.deltaTC = Number(cfd3dDt.value);
+    window.EXTRUDE_CFD3D?.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC);
+  });
+  cfd3dColorModeBtn && cfd3dColorModeBtn.addEventListener('click', () => {
+    const isTemp = state.cfd3d.colorMode !== 'temp';
+    state.cfd3d.colorMode = isTemp ? 'temp' : 'speed';
+    cfd3dColorModeBtn.textContent = isTemp ? 'Temp °C' : 'Speed';
+    cfd3dColorModeBtn.setAttribute('aria-pressed', String(isTemp));
+    if (cfd3dLegendEl) {
+      cfd3dLegendEl.innerHTML = isTemp
+        ? '<span><i class="af-dot" style="background:#74aed6"></i>Cool</span><span><i class="af-dot" style="background:#e8d4a6"></i>Mixed</span><span><i class="af-dot" style="background:#da706c"></i>Warm</span>'
+        : '<span><i class="af-dot" style="background:#7eb886"></i>Low</span><span><i class="af-dot" style="background:#f2d494"></i>Mid</span><span><i class="af-dot" style="background:#da7a8c"></i>Fast</span>';
+    }
   });
   document.querySelector('[data-cfd3d-reset]')?.addEventListener('click', () => {
     window.EXTRUDE_CFD3D?.reset();

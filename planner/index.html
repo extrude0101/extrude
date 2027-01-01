@@ -188,10 +188,14 @@
         <!-- 3D CFD Controls & Telemetry (shown when 3D CFD active in 3D Orbit) -->
         <div class="airflow-panel" data-cfd3d-panel hidden role="region" aria-label="3D CFD solver controls">
           <div class="af-head">
-            <span>3D CFD (D3Q19 LES)</span>
-            <span>Real NS</span>
+            <span>3D CFD (LES + Thermal)</span>
+            <span data-cfd3d-thread>Worker</span>
           </div>
-          <p class="af-note">Coarse 3D incompressible Navier–Stokes + Smagorinsky LES sub-grid viscosity respecting sill, door, ceiling &amp; furniture heights. Export OpenFOAM for certified fine-mesh CFD.</p>
+          <p class="af-note">Off-thread 3D <code>D3Q19</code> Navier–Stokes + Smagorinsky LES + <code>D3Q7</code> Boussinesq thermal stack effect (warm air rises). Export OpenFOAM for certified fine-mesh CFD.</p>
+          <div class="af-row">
+            <span>Color by</span>
+            <button type="button" data-cfd3d-color-mode aria-pressed="false">Speed</button>
+          </div>
           <div class="af-row">
             <label for="cfd3d-slice">Slice Z</label>
             <input id="cfd3d-slice" type="range" min="0.1" max="0.9" step="0.05" value="0.48" data-cfd3d-slice>
@@ -200,21 +204,27 @@
             <label for="cfd3d-speed">Inlet m/s</label>
             <input id="cfd3d-speed" type="range" min="0.4" max="5.0" step="0.2" value="1.5" data-cfd3d-speed>
           </div>
+          <div class="af-row">
+            <label for="cfd3d-dt">ΔT (°C)</label>
+            <input id="cfd3d-dt" type="range" min="0" max="14" step="1" value="6" data-cfd3d-dt>
+          </div>
           <div class="af-stats">
-            <span>Grid: <strong data-cfd3d-grid>24×15×9</strong></span>
+            <span>Grid: <strong data-cfd3d-grid>32×20×12</strong></span>
             <span>Iter: <strong data-cfd3d-iter>0</strong></span>
             <span>Max: <strong data-cfd3d-ms>0.0 m/s</strong></span>
             <span>Re: <strong data-cfd3d-re>—</strong></span>
             <span>Δu: <strong data-cfd3d-res>—</strong></span>
-            <span>τ<sub>eff</sub>: <strong data-cfd3d-tau>0.64</strong></span>
+            <span>τ<sub>eff</sub>: <strong data-cfd3d-tau>0.62</strong></span>
             <span>ACH: <strong data-cfd3d-ach>—</strong></span>
             <span>Flow: <strong data-cfd3d-lps>—</strong></span>
+            <span>T<sub>max</sub>: <strong data-cfd3d-tmax>28.0°C</strong></span>
+            <span>Mode: <strong data-cfd3d-buoy>Buoyant</strong></span>
           </div>
           <div class="af-row">
             <button type="button" data-cfd3d-reset style="flex:1">Reset</button>
             <button type="button" data-action="export-openfoam" style="flex:1">OpenFOAM</button>
           </div>
-          <div class="af-legend">
+          <div class="af-legend" data-cfd3d-legend>
             <span><i class="af-dot" style="background:#7eb886"></i>Low</span>
             <span><i class="af-dot" style="background:#f2d494"></i>Mid</span>
             <span><i class="af-dot" style="background:#da7a8c"></i>Fast</span>
@@ -605,7 +615,8 @@
   <script src="sync.js"></script>
   <script src="cad-kernel.js"></script>
   <script src="lbm.js"></script>
-  <script src="lbm3d.js"></script>
+  <script src="lbm3d-worker.js?v=2"></script>
+  <script src="lbm3d.js?v=2"></script>
   <script src="vent-optimizer.js"></script>
   <script src="catalog.js"></script>
   <script src="checks.js"></script>

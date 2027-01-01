@@ -333,28 +333,28 @@
       };
     }
 
-    // Render 3D velocity vector arrows inside 3D Orbit
-    drawIn3D(ctx, proj, ceilingMm, sliceNorm = 0.48) {
+    // Render 3D velocity vector arrows inside 3D Orbit (supports 'speed' and 'temp' color modes)
+    drawIn3D(ctx, proj, ceilingMm, sliceNorm = 0.48, colorMode = 'speed') {
       if (!this.bounds) return;
-      const { nx, ny, nz, ux, uy, uz, speed, solid, bounds } = this;
+      const { nx, ny, nz, ux, uy, uz, speed, solid, bounds, temp } = this;
       const chM = ceilingMm * 0.001;
       const cw = bounds.w / nx, cd = bounds.h / ny;
       const gzTarget = Math.max(0, Math.min(nz - 1, Math.round(sliceNorm * (nz - 1))));
       const normMax = Math.max(0.045, this.maxSpeedLattice);
+      const stride = nx >= 30 ? 2 : 2;
 
-      // Draw crisp volumetric arrows on the selected slice plane + faint mid-upper level
       const slices = [gzTarget];
       if (gzTarget + 2 < nz) slices.push(gzTarget + 2);
 
       for (let sIdx = 0; sIdx < slices.length; sIdx++) {
         const gz = slices[sIdx];
         const zM = ((gz + 0.5) / nz) * chM;
-        const alpha = sIdx === 0 ? 0.92 : 0.35;
+        const alpha = sIdx === 0 ? 0.92 : 0.34;
         ctx.lineWidth = sIdx === 0 ? 1.5 : 0.95;
 
-        for (let gy = 1; gy < ny - 1; gy += 2) {
+        for (let gy = 1; gy < ny - 1; gy += stride) {
           const wy = bounds.minY + (gy + 0.5) * cd;
-          for (let gx = 1; gx < nx - 1; gx += 2) {
+          for (let gx = 1; gx < nx - 1; gx += stride) {
             const i = this.idx(gx, gy, gz);
             if (solid[i]) continue;
             const spd = speed[i];
@@ -364,7 +364,7 @@
             const xM = (wx - bounds.cx) * 0.001;
             const yM = (bounds.cy - wy) * 0.001;
             const vRatio = Math.min(1, spd / normMax);
-            const arrowScale = (0.35 + vRatio * 0.72) / Math.max(0.005, spd);
+            const arrowScale = (0.34 + vRatio * 0.72) / Math.max(0.005, spd);
 
             const p1 = proj(xM, yM, zM);
             const p2 = proj(
@@ -373,12 +373,21 @@
               zM + uz[i] * arrowScale
             );
 
-            // Color ramp: calm sage -> warm amber -> wine coral
-            const col = vRatio < 0.4
-              ? `rgba(126, 184, 134, ${alpha})`
-              : vRatio < 0.75
-                ? `rgba(242, 212, 148, ${alpha})`
-                : `rgba(218, 122, 140, ${alpha})`;
+            let col;
+            if (colorMode === 'temp' && temp) {
+              const tNorm = Math.max(0, Math.min(1, temp[i]));
+              col = tNorm < 0.35
+                ? `rgba(116, 174, 214, ${alpha})` // Cool outdoor air
+                : tNorm < 0.68
+                  ? `rgba(232, 212, 166, ${alpha})` // Mixed ambient air
+                  : `rgba(218, 112, 108, ${alpha})`; // Warm rising plume
+            } else {
+              col = vRatio < 0.4
+                ? `rgba(126, 184, 134, ${alpha})`
+                : vRatio < 0.75
+                  ? `rgba(242, 212, 148, ${alpha})`
+                  : `rgba(218, 122, 140, ${alpha})`;
+            }
 
             ctx.strokeStyle = col;
             ctx.fillStyle = col;
@@ -470,16 +479,194 @@ boundary
 `;
   }
 
+  // Off-thread Web Worker proxy (32×20×12 thermal LES) with sync fallback
+  let worker = null;
+  let workerBusy = false;
+  let workerFailed = false;
+  let workerSnap = null;
+  let workerBounds = null;
+  let workerCeilingMm = 2700;
+
+  function initWorker() {
+    if (worker || workerFailed || typeof Worker !== 'function') return null;
+    try {
+      const workerUrl = new URL('lbm3d-worker.js', window.location.href).href;
+      worker = new Worker(workerUrl);
+      worker.onmessage = (e) => {
+        if (e.data && e.data.type === 'frame') {
+          workerSnap = e.data;
+          workerBusy = false;
+        }
+      };
+      worker.onerror = (err) => {
+        const msg = `${err && (err.message || err.type || 'error')} @ ${err && err.filename}:${err && err.lineno}`;
+        console.warn('[EXTRUDE 3D CFD Worker fallback]', msg);
+        const el = document.querySelector('[data-cfd3d-thread]');
+        if (el) el.setAttribute('title', msg);
+        workerFailed = true;
+        worker = null;
+        workerBusy = false;
+      };
+      worker.onmessageerror = () => {
+        workerFailed = true;
+        worker = null;
+        workerBusy = false;
+      };
+      return worker;
+    } catch {
+      workerFailed = true;
+      return null;
+    }
+  }
+
+  function drawSnapIn3D(ctx, proj, ceilingMm, sliceNorm, colorMode) {
+    if (!workerSnap || !workerBounds) return;
+    const { nx, ny, nz, ux, uy, uz, speed, temp, solid, stats } = workerSnap;
+    const chM = ceilingMm * 0.001;
+    const cw = workerBounds.w / nx, cd = workerBounds.h / ny;
+    const gzTarget = Math.max(0, Math.min(nz - 1, Math.round(sliceNorm * (nz - 1))));
+    const normMax = Math.max(0.045, (stats.maxMs / Math.max(0.1, stats.uInMeanMs || 1.5)) * 0.072);
+
+    const slices = [gzTarget];
+    if (gzTarget + 3 < nz) slices.push(gzTarget + 3);
+    if (gzTarget - 3 >= 1) slices.push(gzTarget - 3);
+
+    for (let sIdx = 0; sIdx < slices.length; sIdx++) {
+      const gz = slices[sIdx];
+      const zM = ((gz + 0.5) / nz) * chM;
+      const alpha = sIdx === 0 ? 0.94 : 0.3;
+      ctx.lineWidth = sIdx === 0 ? 1.5 : 0.9;
+
+      for (let gy = 1; gy < ny - 1; gy += 2) {
+        const wy = workerBounds.minY + (gy + 0.5) * cd;
+        for (let gx = 1; gx < nx - 1; gx += 2) {
+          const i = (gz * ny + gy) * nx + gx;
+          if (solid[i]) continue;
+          const spd = speed[i];
+          if (spd < 0.003) continue;
+
+          const wx = workerBounds.minX + (gx + 0.5) * cw;
+          const xM = (wx - workerBounds.cx) * 0.001;
+          const yM = (workerBounds.cy - wy) * 0.001;
+          const vRatio = Math.min(1, spd / normMax);
+          const arrowScale = (0.34 + vRatio * 0.7) / Math.max(0.005, spd);
+
+          const p1 = proj(xM, yM, zM);
+          const p2 = proj(
+            xM + ux[i] * arrowScale,
+            yM - uy[i] * arrowScale,
+            zM + uz[i] * arrowScale
+          );
+
+          let col;
+          if (colorMode === 'temp' && temp) {
+            const tNorm = Math.max(0, Math.min(1, temp[i]));
+            col = tNorm < 0.35
+              ? `rgba(116, 174, 214, ${alpha})`
+              : tNorm < 0.68
+                ? `rgba(232, 212, 166, ${alpha})`
+                : `rgba(218, 112, 108, ${alpha})`;
+          } else {
+            col = vRatio < 0.4
+              ? `rgba(126, 184, 134, ${alpha})`
+              : vRatio < 0.75
+                ? `rgba(242, 212, 148, ${alpha})`
+                : `rgba(218, 122, 140, ${alpha})`;
+          }
+
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(p1.sx, p1.sy);
+          ctx.lineTo(p2.sx, p2.sy);
+          ctx.stroke();
+
+          const ang = Math.atan2(p2.sy - p1.sy, p2.sx - p1.sx);
+          ctx.beginPath();
+          ctx.moveTo(p2.sx, p2.sy);
+          ctx.lineTo(p2.sx - Math.cos(ang - 0.55) * 4.5, p2.sy - Math.sin(ang - 0.55) * 4.5);
+          ctx.lineTo(p2.sx - Math.cos(ang + 0.55) * 4.5, p2.sy - Math.sin(ang + 0.55) * 4.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  const workerProxy = {
+    isWorkerProxy: true,
+    step(substeps = 2) {
+      if (worker && !workerBusy) {
+        workerBusy = true;
+        worker.postMessage({ type: 'step', substeps });
+      }
+    },
+    getStats() {
+      return workerSnap ? workerSnap.stats : null;
+    },
+    drawIn3D(ctx, proj, ceilingMm, sliceNorm = 0.48, colorMode = 'speed') {
+      drawSnapIn3D(ctx, proj, ceilingMm || workerCeilingMm, sliceNorm, colorMode);
+    }
+  };
+
+  // In-thread fallback proxy using real ThermalLBMSolver3D (24×15×9 + D3Q7 temp field!)
+  let thermalFallback = null;
+  const thermalFallbackProxy = {
+    isThermalFallback: true,
+    step(substeps = 2) {
+      if (thermalFallback) thermalFallback.step(substeps);
+    },
+    getStats() {
+      if (!thermalFallback) return null;
+      const st = thermalFallback.snapshot().stats;
+      st.worker = false;
+      return st;
+    },
+    drawIn3D(ctx, proj, ceilingMm, sliceNorm = 0.48, colorMode = 'speed') {
+      if (!thermalFallback) return;
+      workerSnap = {
+        nx: thermalFallback.nx, ny: thermalFallback.ny, nz: thermalFallback.nz,
+        ux: thermalFallback.ux, uy: thermalFallback.uy, uz: thermalFallback.uz,
+        speed: thermalFallback.speed, temp: thermalFallback.temp, solid: thermalFallback.solid,
+        stats: thermalFallback.snapshot().stats
+      };
+      workerBounds = thermalFallback.bounds;
+      drawSnapIn3D(ctx, proj, ceilingMm || thermalFallback.ceilingMm, sliceNorm, colorMode);
+    }
+  };
+
   window.LBMSolver3D = LBMSolver3D;
   window.EXTRUDE_CFD3D = {
-    ensure(plan, bounds, windDeg = 0, reverse = false, uInMs = 1.5) {
+    ensure(plan, bounds, windDeg = 0, reverse = false, uInMs = 1.5, deltaTC = 6, tOutC = 22) {
       const sig = JSON.stringify({
-        windDeg, reverse, uInMs, ch: plan.ceilingHeight,
+        windDeg, reverse, uInMs, deltaTC, tOutC, ch: plan.ceilingHeight,
         w: plan.walls.map((w) => [w.x1, w.y1, w.x2, w.y2, w.t]),
         o: (plan.openings || []).map((o) => [o.wallId, o.type, o.tPos, o.width, o.sill, o.height, o.isExterior]),
         v: (plan.ventPoints || []).map((v) => [v.x, v.y, v.type]),
         i: (plan.items || []).filter((it) => !it.hidden).map((it) => [it.x, it.y, it.w, it.d, it.h])
       });
+
+      const wk = initWorker();
+      if (wk) {
+        if (sig !== lastSig3d) {
+          workerBounds = bounds;
+          workerCeilingMm = plan.ceilingHeight || 2700;
+          lastSig3d = sig;
+          workerBusy = true;
+          wk.postMessage({ type: 'configure', nx: 32, ny: 20, nz: 12, plan, bounds, windDeg, reverse, uInMs, deltaTC, tOutC });
+        }
+        return workerProxy;
+      }
+
+      if (window.ThermalLBMSolver3D) {
+        if (!thermalFallback || sig !== lastSig3d) {
+          thermalFallback = new window.ThermalLBMSolver3D(24, 15, 9);
+          thermalFallback.configureFromPlan(plan, bounds, windDeg, reverse, uInMs, deltaTC, tOutC);
+          lastSig3d = sig;
+        }
+        return thermalFallbackProxy;
+      }
+
       if (!solver3d || sig !== lastSig3d) {
         solver3d = new LBMSolver3D(24, 15, 9);
         solver3d.configureFromPlan(plan, bounds, windDeg, reverse, uInMs);
@@ -487,8 +674,16 @@ boundary
       }
       return solver3d;
     },
-    reset() { if (solver3d) solver3d.resetFields(); },
-    getStats() { return solver3d ? solver3d.getStats() : null; },
+    reset() {
+      if (worker) { workerBusy = true; worker.postMessage({ type: 'reset' }); }
+      else if (thermalFallback) thermalFallback.resetFields();
+      else if (solver3d) solver3d.resetFields();
+    },
+    getStats() {
+      if (worker && workerSnap) return workerSnap.stats;
+      if (thermalFallback) { const st = thermalFallback.snapshot().stats; st.worker = false; return st; }
+      return solver3d ? solver3d.getStats() : null;
+    },
     buildOpenFOAMCaseText
   };
 })();
