@@ -190,13 +190,17 @@
           <button type="button" data-overlay="compass" aria-pressed="false" title="Toggle illustrative north arrow">North</button>
         </div>
 
-        <!-- Illustrative Airflow Controls & Legend (explicitly NOT CFD) -->
-        <div class="airflow-panel" data-airflow-panel hidden role="region" aria-label="Illustrative airflow controls">
+        <!-- Airflow Panel: Browser 2D LBM Solver + Illustrative Streamlines -->
+        <div class="airflow-panel" data-airflow-panel hidden role="region" aria-label="Airflow visualization controls">
           <div class="af-head">
-            <span>Illustrative airflow</span>
-            <span>Not CFD</span>
+            <span data-af-title>2D LBM solver</span>
+            <span>Not 3D CFD</span>
           </div>
-          <p class="af-note">Conceptual streamlines between marked openings and vents. Not a ventilation adequacy calculation or code compliance.</p>
+          <p class="af-note" data-af-note>Simplified 2D incompressible Lattice-Boltzmann slice against walls, openings &amp; tall items (&ge;900 mm). Not certified 3D CFD or code compliance.</p>
+          <div class="af-row">
+            <span>Mode</span>
+            <button type="button" data-af-solver-mode aria-pressed="true">LBM Field</button>
+          </div>
           <div class="af-row">
             <label for="af-speed">Speed</label>
             <input id="af-speed" type="range" min="0.2" max="2.4" step="0.1" value="1" data-af-speed>
@@ -205,8 +209,18 @@
             <span>Direction</span>
             <button type="button" data-af-reverse aria-pressed="false">Normal</button>
           </div>
+          <div class="af-stats" data-af-stats>
+            <span>Grid: <strong data-af-grid>—</strong></span>
+            <span>Iter: <strong data-af-iter>0</strong></span>
+            <span>Δu: <strong data-af-res>—</strong></span>
+            <span>τ: <strong data-af-tau>0.72</strong></span>
+          </div>
+          <div class="af-row">
+            <button type="button" data-af-reset style="width:100%">Reset solver</button>
+          </div>
           <div class="af-legend">
-            <span><i class="af-dot" style="background:#7ea882"></i>Inlet / supply</span>
+            <span><i class="af-dot" style="background:#7ea882"></i>Low / inlet</span>
+            <span><i class="af-dot" style="background:#f5e0b2"></i>Faster flow</span>
             <span><i class="af-dot" style="background:#b96a7d"></i>Exhaust</span>
           </div>
         </div>
@@ -519,6 +533,7 @@
   </div>
 
   <script src="sync.js"></script>
+  <script src="lbm.js"></script>
   <script src="catalog.js"></script>
   <script src="checks.js"></script>
   <script src="planner.js"></script>

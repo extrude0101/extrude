@@ -437,7 +437,7 @@
     ortho: true,
     showDims: true,
     overlays: { airflow: false, loads: false, compass: false },
-    airflow: { speed: 1, reverse: false, phase: 0 },
+    airflow: { speed: 1, reverse: false, phase: 0, useLBM: true },
     showFloorGhost: true,
     stack3d: true,
     eveningMood: false,
@@ -506,6 +506,14 @@
   const airflowPanel = document.querySelector('[data-airflow-panel]');
   const afSpeedInput = document.querySelector('[data-af-speed]');
   const afReverseBtn = document.querySelector('[data-af-reverse]');
+  const afModeBtn = document.querySelector('[data-af-solver-mode]');
+  const afResetBtn = document.querySelector('[data-af-reset]');
+  const afStatsBox = document.querySelector('[data-af-stats]');
+  const afTitleEl = document.querySelector('[data-af-title]');
+  const afGridEl = document.querySelector('[data-af-grid]');
+  const afIterEl = document.querySelector('[data-af-iter]');
+  const afResEl = document.querySelector('[data-af-res]');
+  const afTauEl = document.querySelector('[data-af-tau]');
   const inspectorContent = document.querySelector('[data-inspector-content]');
   const catStrip = document.querySelector('[data-category-strip]');
   const catSearch = document.querySelector('[data-catalog-search]');
@@ -947,66 +955,60 @@
       targetCtx.fillText(v.type === 'exhaust' ? 'EX' : 'SP', p.sx, p.sy);
     }
 
-    // Illustrative airflow streamlines & drifting particles (NOT CFD)
-    if (showOverlays && state.overlays.airflow && state.checksResult) {
-      for (const ap of state.checksResult.airflowPaths) {
-        const startPt = state.airflow.reverse ? w2s(ap.x2, ap.y2) : w2s(ap.x1, ap.y1);
-        const endPt = state.airflow.reverse ? w2s(ap.x1, ap.y1) : w2s(ap.x2, ap.y2);
-        const dx = endPt.sx - startPt.sx, dy = endPt.sy - startPt.sy;
-        const dist = Math.hypot(dx, dy) || 1;
-        const nx = -dy / dist, ny = dx / dist;
+    // Airflow overlay: 2D D2Q9 Lattice-Boltzmann Solver OR Illustrative Streamlines
+    if (showOverlays && state.overlays.airflow) {
+      if (state.airflow.useLBM && window.EXTRUDE_FLOW_ADAPTER && window.EXTRUDE_FLOW_ADAPTER.isReal2DSolver) {
+        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, b, state.airflow.reverse);
+        if (solver) {
+          solver.drawField(targetCtx, w2s, sc);
+          drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 20, '2D LBM SOLVER (D2Q9) · NOT 3D CFD', '#7ea882', light);
+        }
+      } else if (state.checksResult) {
+        for (const ap of state.checksResult.airflowPaths) {
+          const startPt = state.airflow.reverse ? w2s(ap.x2, ap.y2) : w2s(ap.x1, ap.y1);
+          const endPt = state.airflow.reverse ? w2s(ap.x1, ap.y1) : w2s(ap.x2, ap.y2);
+          const dx = endPt.sx - startPt.sx, dy = endPt.sy - startPt.sy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const nx = -dy / dist, ny = dx / dist;
 
-        // 5 curved streamlines spanning slightly around the central flow axis
-        const offsets = [-36, -18, 0, 18, 36];
-        offsets.forEach((off, idx) => {
-          const cpx = (startPt.sx + endPt.sx) / 2 + nx * off * 1.45;
-          const cpy = (startPt.sy + endPt.sy) / 2 + ny * off * 1.45;
-
-          targetCtx.strokeStyle = idx === 2 ? 'rgba(126, 168, 130, 0.78)' : 'rgba(126, 168, 130, 0.36)';
-          targetCtx.lineWidth = idx === 2 ? 1.8 : 1.05;
-          targetCtx.setLineDash([6, 6]);
-          targetCtx.beginPath();
-          targetCtx.moveTo(startPt.sx, startPt.sy);
-          targetCtx.quadraticCurveTo(cpx, cpy, endPt.sx, endPt.sy);
-          targetCtx.stroke();
-          targetCtx.setLineDash([]);
-
-          // Particles drift along each streamline unless reduced motion is set
-          const count = prefersReducedMotion ? 1 : 3;
-          for (let pIdx = 0; pIdx < count; pIdx++) {
-            const tRaw = prefersReducedMotion
-              ? 0.55
-              : (state.airflow.phase * 0.35 + pIdx / count + idx * 0.11) % 1;
-            const u = 1 - tRaw;
-            const px = u * u * startPt.sx + 2 * u * tRaw * cpx + tRaw * tRaw * endPt.sx;
-            const py = u * u * startPt.sy + 2 * u * tRaw * cpy + tRaw * tRaw * endPt.sy;
-            // Tangent for crisp directional arrowhead
-            const tx = 2 * u * (cpx - startPt.sx) + 2 * tRaw * (endPt.sx - cpx);
-            const ty = 2 * u * (cpy - startPt.sy) + 2 * tRaw * (endPt.sy - cpy);
-            const ang = Math.atan2(ty, tx);
-
-            targetCtx.save();
-            targetCtx.translate(px, py);
-            targetCtx.rotate(ang);
-            targetCtx.fillStyle = idx === 2 ? '#a3d1a7' : '#7ea882';
+          const offsets = [-36, -18, 0, 18, 36];
+          offsets.forEach((off, idx) => {
+            const cpx = (startPt.sx + endPt.sx) / 2 + nx * off * 1.45;
+            const cpy = (startPt.sy + endPt.sy) / 2 + ny * off * 1.45;
+            targetCtx.strokeStyle = idx === 2 ? 'rgba(126, 168, 130, 0.78)' : 'rgba(126, 168, 130, 0.36)';
+            targetCtx.lineWidth = idx === 2 ? 1.8 : 1.05;
+            targetCtx.setLineDash([6, 6]);
             targetCtx.beginPath();
-            targetCtx.moveTo(5, 0);
-            targetCtx.lineTo(-3.5, -2.8);
-            targetCtx.lineTo(-2, 0);
-            targetCtx.lineTo(-3.5, 2.8);
-            targetCtx.closePath();
-            targetCtx.fill();
-            targetCtx.restore();
-          }
-        });
+            targetCtx.moveTo(startPt.sx, startPt.sy);
+            targetCtx.quadraticCurveTo(cpx, cpy, endPt.sx, endPt.sy);
+            targetCtx.stroke();
+            targetCtx.setLineDash([]);
 
-        // Inlet & outlet anchor rings
-        targetCtx.fillStyle = '#7ea882';
-        targetCtx.beginPath(); targetCtx.arc(startPt.sx, startPt.sy, 4.5, 0, Math.PI * 2); targetCtx.fill();
-        targetCtx.fillStyle = '#b96a7d';
-        targetCtx.beginPath(); targetCtx.arc(endPt.sx, endPt.sy, 4.5, 0, Math.PI * 2); targetCtx.fill();
-
-        drawBadgeOn(targetCtx, (startPt.sx + endPt.sx) / 2, (startPt.sy + endPt.sy) / 2 - 48, 'ILLUSTRATIVE AIRFLOW · NOT CFD', '#7ea882', light);
+            const count = prefersReducedMotion ? 1 : 3;
+            for (let pIdx = 0; pIdx < count; pIdx++) {
+              const tRaw = prefersReducedMotion ? 0.55 : (state.airflow.phase * 0.35 + pIdx / count + idx * 0.11) % 1;
+              const u = 1 - tRaw;
+              const px = u * u * startPt.sx + 2 * u * tRaw * cpx + tRaw * tRaw * endPt.sx;
+              const py = u * u * startPt.sy + 2 * u * tRaw * cpy + tRaw * tRaw * endPt.sy;
+              const tx = 2 * u * (cpx - startPt.sx) + 2 * tRaw * (endPt.sx - cpx);
+              const ty = 2 * u * (cpy - startPt.sy) + 2 * tRaw * (endPt.sy - cpy);
+              const ang = Math.atan2(ty, tx);
+              targetCtx.save();
+              targetCtx.translate(px, py);
+              targetCtx.rotate(ang);
+              targetCtx.fillStyle = idx === 2 ? '#a3d1a7' : '#7ea882';
+              targetCtx.beginPath();
+              targetCtx.moveTo(5, 0); targetCtx.lineTo(-3.5, -2.8); targetCtx.lineTo(-2, 0); targetCtx.lineTo(-3.5, 2.8);
+              targetCtx.closePath(); targetCtx.fill();
+              targetCtx.restore();
+            }
+          });
+          targetCtx.fillStyle = '#7ea882';
+          targetCtx.beginPath(); targetCtx.arc(startPt.sx, startPt.sy, 4.5, 0, Math.PI * 2); targetCtx.fill();
+          targetCtx.fillStyle = '#b96a7d';
+          targetCtx.beginPath(); targetCtx.arc(endPt.sx, endPt.sy, 4.5, 0, Math.PI * 2); targetCtx.fill();
+          drawBadgeOn(targetCtx, (startPt.sx + endPt.sx) / 2, (startPt.sy + endPt.sy) / 2 - 48, 'ILLUSTRATIVE AIRFLOW · NOT CFD', '#7ea882', light);
+        }
       }
     }
 
@@ -1316,11 +1318,27 @@
   }
 
   let lastTick = performance.now();
+  let lbmStatFrame = 0;
   function tick(now = performance.now()) {
     const dt = Math.min(0.05, (now - lastTick) / 1000);
     lastTick = now;
-    if (state.overlays.airflow && !prefersReducedMotion) {
-      state.airflow.phase += dt * state.airflow.speed;
+    if (state.overlays.airflow && state.mode === '2d') {
+      if (state.airflow.useLBM && window.EXTRUDE_FLOW_ADAPTER && window.EXTRUDE_FLOW_ADAPTER.isReal2DSolver) {
+        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, getBounds(), state.airflow.reverse);
+        const steps = prefersReducedMotion ? 1 : Math.max(1, Math.round(3 * state.airflow.speed));
+        solver.step(steps);
+        if ((lbmStatFrame++ % 8) === 0 && afGridEl) {
+          const st = window.EXTRUDE_FLOW_ADAPTER.getStats();
+          if (st) {
+            afGridEl.textContent = st.grid;
+            afIterEl.textContent = String(st.iterations);
+            afResEl.textContent = st.residual.toFixed(4);
+            afTauEl.textContent = st.tau.toFixed(2);
+          }
+        }
+      } else if (!prefersReducedMotion) {
+        state.airflow.phase += dt * state.airflow.speed;
+      }
     }
     if (state.mode === 'walk') {
       const speed = 42, fx = Math.sin(state.walk.yaw), fy = -Math.cos(state.walk.yaw);
@@ -2637,7 +2655,7 @@
     });
   }
 
-  // Illustrative airflow controls
+  // Airflow controls (2D LBM solver + Streamlines fallback)
   afSpeedInput && afSpeedInput.addEventListener('input', () => {
     state.airflow.speed = Number(afSpeedInput.value) || 1;
   });
@@ -2645,6 +2663,17 @@
     state.airflow.reverse = !state.airflow.reverse;
     afReverseBtn.textContent = state.airflow.reverse ? 'Reversed' : 'Normal';
     afReverseBtn.setAttribute('aria-pressed', String(state.airflow.reverse));
+  });
+  afModeBtn && afModeBtn.addEventListener('click', () => {
+    state.airflow.useLBM = !state.airflow.useLBM;
+    afModeBtn.textContent = state.airflow.useLBM ? 'LBM Field' : 'Streamlines';
+    afModeBtn.setAttribute('aria-pressed', String(state.airflow.useLBM));
+    if (afTitleEl) afTitleEl.textContent = state.airflow.useLBM ? '2D LBM solver' : 'Illustrative airflow';
+    if (afStatsBox) afStatsBox.hidden = !state.airflow.useLBM;
+  });
+  afResetBtn && afResetBtn.addEventListener('click', () => {
+    window.EXTRUDE_FLOW_ADAPTER?.reset?.();
+    showToast('2D LBM solver reset');
   });
 
   // Boot

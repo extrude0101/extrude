@@ -778,6 +778,19 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 0.54rem;
   color: var(--ink-quiet);
 }
+.af-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.5rem;
+  padding: 0.38rem 0.45rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  color: var(--ink-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.af-stats strong { color: var(--ink); font-weight: 500; }
 .af-dot {
   display: inline-block;
   width: 7px;
