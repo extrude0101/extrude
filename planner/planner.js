@@ -437,7 +437,7 @@
     ortho: true,
     showDims: true,
     overlays: { airflow: false, loads: false, compass: false },
-    airflow: { speed: 1, reverse: false, phase: 0, useLBM: true },
+    airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
     showFloorGhost: true,
     stack3d: true,
     eveningMood: false,
@@ -514,6 +514,13 @@
   const afIterEl = document.querySelector('[data-af-iter]');
   const afResEl = document.querySelector('[data-af-res]');
   const afTauEl = document.querySelector('[data-af-tau]');
+  const afDeadBtn = document.querySelector('[data-af-deadzones]');
+  const afOptBtn = document.querySelector('[data-action="optimize-vent"]');
+  const afPropBox = document.querySelector('[data-af-proposal]');
+  const afPropScore = document.querySelector('[data-af-prop-score]');
+  const afPropList = document.querySelector('[data-af-prop-list]');
+  const afApplyBtn = document.querySelector('[data-af-apply]');
+  const afDiscardBtn = document.querySelector('[data-af-discard]');
   const inspectorContent = document.querySelector('[data-inspector-content]');
   const catStrip = document.querySelector('[data-category-strip]');
   const catSearch = document.querySelector('[data-catalog-search]');
@@ -958,10 +965,11 @@
     // Airflow overlay: 2D D2Q9 Lattice-Boltzmann Solver OR Illustrative Streamlines
     if (showOverlays && state.overlays.airflow) {
       if (state.airflow.useLBM && window.EXTRUDE_FLOW_ADAPTER && window.EXTRUDE_FLOW_ADAPTER.isReal2DSolver) {
-        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, b, state.airflow.reverse);
+        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, b, state.airflow.reverse, state.airflow.windDeg);
         if (solver) {
-          solver.drawField(targetCtx, w2s, sc);
-          drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 20, '2D LBM SOLVER (D2Q9) · NOT 3D CFD', '#7ea882', light);
+          solver.drawField(targetCtx, w2s, sc, state.airflow.showDeadZones);
+          const wLbl = (window.EXTRUDE_VENT_OPTIMIZER?.WIND_DIRS.find((d) => d.deg === state.airflow.windDeg) || { label: 'N' }).label;
+          drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 20, `2D LBM (D2Q9) · WIND ${wLbl} · NOT 3D CFD`, '#7ea882', light);
         }
       } else if (state.checksResult) {
         for (const ap of state.checksResult.airflowPaths) {
@@ -1324,7 +1332,7 @@
     lastTick = now;
     if (state.overlays.airflow && state.mode === '2d') {
       if (state.airflow.useLBM && window.EXTRUDE_FLOW_ADAPTER && window.EXTRUDE_FLOW_ADAPTER.isReal2DSolver) {
-        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, getBounds(), state.airflow.reverse);
+        const solver = window.EXTRUDE_FLOW_ADAPTER.ensure(state.plan, getBounds(), state.airflow.reverse, state.airflow.windDeg);
         const steps = prefersReducedMotion ? 1 : Math.max(1, Math.round(3 * state.airflow.speed));
         solver.step(steps);
         if ((lbmStatFrame++ % 8) === 0 && afGridEl) {
@@ -2674,6 +2682,52 @@
   afResetBtn && afResetBtn.addEventListener('click', () => {
     window.EXTRUDE_FLOW_ADAPTER?.reset?.();
     showToast('2D LBM solver reset');
+  });
+  afDeadBtn && afDeadBtn.addEventListener('click', () => {
+    state.airflow.showDeadZones = !state.airflow.showDeadZones;
+    afDeadBtn.textContent = state.airflow.showDeadZones ? 'Show' : 'Hide';
+    afDeadBtn.setAttribute('aria-pressed', String(state.airflow.showDeadZones));
+  });
+  document.querySelectorAll('[data-wind-deg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.airflow.windDeg = Number(btn.getAttribute('data-wind-deg')) || 0;
+      document.querySelectorAll('[data-wind-deg]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      window.EXTRUDE_FLOW_ADAPTER?.reset?.();
+      showToast(`Prevailing wind: ${btn.textContent}`);
+    });
+  });
+  afOptBtn && afOptBtn.addEventListener('click', () => {
+    if (!window.EXTRUDE_VENT_OPTIMIZER) return;
+    if (!state.overlays.airflow) toggleOverlay('airflow');
+    const prop = window.EXTRUDE_VENT_OPTIMIZER.propose(state.plan, getBounds(), state.airflow.windDeg);
+    state.airflow.proposal = prop;
+    if (afPropBox) {
+      afPropBox.hidden = false;
+      const bPct = prop.before ? `${prop.before.activePct}%` : '—';
+      const aPct = prop.after ? `${prop.after.activePct}%` : '—';
+      const sign = prop.deltaPct >= 0 ? `+${prop.deltaPct}%` : `${prop.deltaPct}%`;
+      afPropScore.textContent = prop.actions.length
+        ? `Flow coverage (${prop.windLabel} wind): ${bPct} → ${aPct} (${sign})`
+        : `Already balanced for ${prop.windLabel} wind (${aPct} active)`;
+      afPropList.innerHTML = prop.actions.length
+        ? prop.actions.map((a) => `<li>${a}</li>`).join('')
+        : '<li>Try a different wind direction or add a partition wall.</li>';
+      afApplyBtn.hidden = prop.actions.length === 0;
+    }
+  });
+  afApplyBtn && afApplyBtn.addEventListener('click', () => {
+    const prop = state.airflow.proposal;
+    if (!prop || !prop.plan) return;
+    state.plan = normalizePlan(clone(prop.plan));
+    state.airflow.proposal = null;
+    if (afPropBox) afPropBox.hidden = true;
+    syncControlsFromPlan();
+    window.EXTRUDE_FLOW_ADAPTER?.reset?.();
+    commit(`Applied ${prop.actions.length} ventilation change(s)`);
+  });
+  afDiscardBtn && afDiscardBtn.addEventListener('click', () => {
+    state.airflow.proposal = null;
+    if (afPropBox) afPropBox.hidden = true;
   });
 
   // Boot

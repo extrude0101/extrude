@@ -791,6 +791,62 @@ button, input, select { font: inherit; color: inherit; }
   font-variant-numeric: tabular-nums;
 }
 .af-stats strong { color: var(--ink); font-weight: 500; }
+
+.af-wind-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+.af-wind-row button {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 0.2rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  color: var(--ink-quiet);
+  cursor: pointer;
+}
+.af-wind-row button:hover { color: var(--ink); border-color: var(--rule-strong); }
+.af-wind-row button.is-active { background: var(--wine); border-color: var(--wine); color: var(--ink); }
+
+.af-optimize-btn {
+  width: 100%;
+  background: var(--wine);
+  border: 1px solid var(--wine);
+  border-radius: 2px;
+  padding: 0.44rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink);
+  cursor: pointer;
+}
+.af-optimize-btn:hover { background: var(--wine-hover); }
+
+.af-proposal {
+  padding: 0.55rem 0.6rem;
+  background: var(--surface-2);
+  border: 1px solid var(--wine-bright);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+.af-prop-score {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: var(--ok);
+}
+.af-prop-list {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.66rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.af-prop-actions { display: flex; gap: 0.4rem; }
+.af-prop-actions button { flex: 1; }
 .af-dot {
   display: inline-block;
   width: 7px;

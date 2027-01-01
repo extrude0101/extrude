@@ -209,6 +209,29 @@
             <span>Direction</span>
             <button type="button" data-af-reverse aria-pressed="false">Normal</button>
           </div>
+          <div class="af-row">
+            <span>Dead zones</span>
+            <button type="button" data-af-deadzones aria-pressed="true">Show</button>
+          </div>
+          <div class="af-wind-row" data-af-wind-row role="group" aria-label="Prevailing wind direction">
+            <button type="button" data-wind-deg="0" class="is-active">N</button>
+            <button type="button" data-wind-deg="45">NE</button>
+            <button type="button" data-wind-deg="90">E</button>
+            <button type="button" data-wind-deg="135">SE</button>
+            <button type="button" data-wind-deg="180">S</button>
+            <button type="button" data-wind-deg="225">SW</button>
+            <button type="button" data-wind-deg="270">W</button>
+            <button type="button" data-wind-deg="315">NW</button>
+          </div>
+          <button type="button" class="af-optimize-btn" data-action="optimize-vent">Optimize ventilation</button>
+          <div class="af-proposal" data-af-proposal hidden>
+            <div class="af-prop-score" data-af-prop-score></div>
+            <ul class="af-prop-list" data-af-prop-list></ul>
+            <div class="af-prop-actions">
+              <button type="button" class="btn-solid btn-xs" data-af-apply>Apply</button>
+              <button type="button" class="btn-outline btn-xs" data-af-discard>Discard</button>
+            </div>
+          </div>
           <div class="af-stats" data-af-stats>
             <span>Grid: <strong data-af-grid>—</strong></span>
             <span>Iter: <strong data-af-iter>0</strong></span>
@@ -534,6 +557,7 @@
 
   <script src="sync.js"></script>
   <script src="lbm.js"></script>
+  <script src="vent-optimizer.js"></script>
   <script src="catalog.js"></script>
   <script src="checks.js"></script>
   <script src="planner.js"></script>

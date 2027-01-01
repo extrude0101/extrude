@@ -60,7 +60,7 @@
       this.maxSpeed = 0.001;
     }
 
-    configureFromPlan(plan, bounds, reverse = false) {
+    configureFromPlan(plan, bounds, reverse = false, windDeg = null) {
       const { nx, ny } = this;
       const cw = bounds.w / nx;
       const ch = bounds.h / ny;
@@ -91,8 +91,8 @@
             const halfT = Math.max(cw * 0.55, (w.t || 160) * 0.65);
             const r = distToSeg(wx, wy, w.x1, w.y1, w.x2, w.y2);
             if (r.d <= halfT) {
-              // Check if cell falls inside an opening cutout on this wall
-              const inOp = openingPts.find((o) => o.w.id === w.id && Math.hypot(wx - o.cx, wy - o.cy) <= o.op.width * 0.54);
+              // Check if cell falls inside an opening cutout on this wall (generous by 0.5 cell so grid never seals an opening)
+              const inOp = openingPts.find((o) => o.w.id === w.id && Math.hypot(wx - o.cx, wy - o.cy) <= o.op.width * 0.55 + cw * 0.45);
               if (!inOp) {
                 this.solid[idx] = 1;
                 break;
@@ -125,11 +125,26 @@
       }
 
       if (ports.length >= 2) {
-        // Choose farthest pair or explicit supply vs exhaust
+        // Choose windward inlets vs leeward outlets when windDeg is supplied
         let inlets = ports.filter((p) => p.kind === 'supply');
         let outlets = ports.filter((p) => p.kind === 'exhaust');
+        if (windDeg !== null && (!inlets.length || !outlets.length)) {
+          const rad = (windDeg * Math.PI) / 180;
+          const wx = -Math.sin(rad), wy = Math.cos(rad);
+          const scored = ports.map((p) => ({
+            p,
+            proj: (p.x - bounds.cx) * wx + (p.y - bounds.cy) * wy
+          })).sort((a, b) => a.proj - b.proj);
+          if (!inlets.length) inlets = [scored[0].p];
+          if (!outlets.length) outlets = [scored[scored.length - 1].p];
+          // Add secondary windward/leeward ports on large houses
+          const half = Math.max(1, Math.floor(scored.length / 2));
+          if (ports.length >= 4) {
+            inlets = scored.slice(0, half).map((x) => x.p);
+            outlets = scored.slice(half).map((x) => x.p);
+          }
+        }
         if (!inlets.length || !outlets.length) {
-          // Pick two farthest ports for cross-flow
           let pA = ports[0], pB = ports[1], maxD = 0;
           for (let i = 0; i < ports.length; i++) {
             for (let j = i + 1; j < ports.length; j++) {
@@ -150,11 +165,11 @@
           const vx = (dirX / dLen) * uMag;
           const vy = (dirY / dLen) * uMag;
 
-          for (let gy = 1; gy < ny - 1; gy++) {
+          for (let gy = 0; gy < ny; gy++) {
             const wy = bounds.minY + (gy + 0.5) * ch;
-            for (let gx = 1; gx < nx - 1; gx++) {
+            for (let gx = 0; gx < nx; gx++) {
               const wx = bounds.minX + (gx + 0.5) * cw;
-              if (Math.hypot(wx - p.x, wy - p.y) <= p.r) {
+              if (Math.hypot(wx - p.x, wy - p.y) <= p.r + cw * 0.5) {
                 const idx = gy * nx + gx;
                 this.solid[idx] = 0;
                 this.bc[idx] = isInlet ? 1 : 2;
@@ -172,7 +187,9 @@
     }
 
     step(substeps = 4) {
-      const { nx, ny, f, fNext, solid, bc, inVx, inVy, ux, uy, rho, speed } = this;
+      const { nx, ny, solid, bc, inVx, inVy, ux, uy, rho, speed } = this;
+      let f = this.f;
+      let fNext = this.fNext;
       const invTau = 1 / this.tau;
       const n = nx * ny;
       let maxDelta = 0;
@@ -228,7 +245,7 @@
           for (let k = 0; k < 9; k++) {
             const cu = EX[k] * vx + EY[k] * vy;
             const feq = W[k] * r * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * uSq);
-            const val = f[base + k] + (feq - f[base + k]) * invTau;
+            const val = bc[i] === 1 ? feq : (f[base + k] + (feq - f[base + k]) * invTau);
             f[base + k] = val > 0 ? val : 0;
           }
         }
@@ -243,7 +260,9 @@
               const nx2 = gx + EX[k];
               const ny2 = gy + EY[k];
               if (nx2 < 0 || nx2 >= nx || ny2 < 0 || ny2 >= ny) {
-                fNext[base + OPP[k]] = f[base + k];
+                // Open outlet ports let air exit the domain; solid walls bounce back
+                if (bc[i] === 2) fNext[base + k] = f[base + k];
+                else fNext[base + OPP[k]] = f[base + k];
               } else {
                 const dst = ny2 * nx + nx2;
                 if (solid[dst]) {
@@ -255,31 +274,40 @@
             }
           }
         }
-        // Swap buffers
-        const tmp = this.f; this.f = this.fNext; this.fNext = tmp;
+        // Swap local & instance buffers
+        const tmp = f; f = fNext; fNext = tmp;
         this.iterations++;
       }
 
+      this.f = f;
+      this.fNext = fNext;
       this.residual = maxDelta;
       this.maxSpeed = maxSpd;
     }
 
-    drawField(ctx, w2s, scale) {
+    drawField(ctx, w2s, scale, showDeadZones = false) {
       if (!this.bounds) return;
       const { nx, ny, speed, ux, uy, solid, bounds } = this;
       const cw = bounds.w / nx;
       const ch = bounds.h / ny;
       const normMax = Math.max(0.055, this.maxSpeed);
 
-      // 1. Soft velocity-magnitude contour tint
+      // 1. Velocity-magnitude contour tint (+ optional stagnant dead-zone markers)
       for (let gy = 0; gy < ny; gy++) {
         const wy = bounds.minY + gy * ch;
         for (let gx = 0; gx < nx; gx++) {
           const i = gy * nx + gx;
           if (solid[i]) continue;
           const v = Math.min(1, speed[i] / normMax);
-          if (v < 0.05) continue;
           const p = w2s(bounds.minX + gx * cw, wy);
+          if (speed[i] < 0.008) {
+            if (showDeadZones && this.iterations > 40) {
+              ctx.fillStyle = 'rgba(185, 106, 125, 0.17)';
+              ctx.fillRect(p.sx, p.sy, cw * scale + 0.5, ch * scale + 0.5);
+            }
+            continue;
+          }
+          if (v < 0.05) continue;
           // Calm sage -> warm cream-amber tint matching obsidian editorial palette
           const r = Math.round(92 + v * 145);
           const g = Math.round(148 + v * 68);
@@ -324,15 +352,17 @@
   let activeSolver = null;
   let lastSig = '';
 
+  window.LBMSolver2D = LBMSolver2D;
+
   window.EXTRUDE_FLOW_ADAPTER = {
     name: '2D Lattice-Boltzmann (D2Q9 BGK)',
     isReal2DSolver: true,
-    ensure(plan, bounds, reverse) {
+    ensure(plan, bounds, reverse, windDeg = 0) {
       const aspect = bounds.w / Math.max(1, bounds.h);
       const nx = 60;
       const ny = Math.max(24, Math.min(54, Math.round(nx / Math.max(0.6, aspect))));
       const sig = JSON.stringify({
-        nx, ny, reverse,
+        nx, ny, reverse, windDeg,
         w: plan.walls.map((w) => [w.x1, w.y1, w.x2, w.y2, w.t]),
         o: (plan.openings || []).map((o) => [o.wallId, o.type, o.tPos, o.width, o.isExterior]),
         v: (plan.ventPoints || []).map((v) => [v.x, v.y, v.type]),
@@ -340,7 +370,7 @@
       });
       if (!activeSolver || sig !== lastSig) {
         activeSolver = new LBMSolver2D(nx, ny);
-        activeSolver.configureFromPlan(plan, bounds, reverse);
+        activeSolver.configureFromPlan(plan, bounds, reverse, windDeg);
         lastSig = sig;
       }
       return activeSolver;
