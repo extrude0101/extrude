@@ -53,7 +53,7 @@ button, input, select { font: inherit; color: inherit; }
 /* App Shell */
 .app-shell {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr) auto 30px;
+  grid-template-rows: 52px minmax(0, 1fr) 30px;
   height: 100dvh;
   width: 100%;
   overflow: hidden;
@@ -1316,95 +1316,7 @@ button, input, select { font: inherit; color: inherit; }
 .tpl-name { font-size: 0.84rem; font-weight: 500; color: var(--ink); }
 .tpl-meta { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-quiet); }
 
-/* AutoCAD-Style Bottom Command Line & Automation Recipes */
-.cad-cli-bar {
-  position: relative;
-  background: #100f11;
-  border-top: 1px solid var(--rule);
-  z-index: 25;
-  flex-shrink: 0;
-}
-.cad-cli-form {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.7rem;
-  min-height: 30px;
-}
-.cad-cli-prompt {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
-  color: var(--wine-bright);
-  flex-shrink: 0;
-}
-.cad-cli-input {
-  flex: 1;
-  min-width: 120px;
-  background: transparent;
-  border: 0;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  outline: none;
-}
-.cad-cli-input::placeholder { color: #6c6466; }
-.cad-cli-out {
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  color: #a3d1a7;
-  max-width: 38vw;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cad-cli-out.is-err { color: #ff9ca3; }
-.cad-cli-toggle,
-.cad-cli-run {
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 0.18rem 0.46rem;
-  background: transparent;
-  border: 1px solid var(--rule-strong);
-  color: var(--ink-soft);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.cad-cli-run { border-color: var(--wine); background: rgba(163, 85, 106, 0.2); color: var(--ink); }
-.cad-cli-preview {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  padding: 0.32rem 0.7rem;
-  background: rgba(163, 85, 106, 0.14);
-  border-bottom: 1px solid rgba(185, 106, 125, 0.45);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  color: var(--ink);
-}
-.cad-cli-preview-btns { display: flex; gap: 0.35rem; flex-shrink: 0; }
-.cad-cli-recipes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.35rem 0.7rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--rule);
-}
-.cad-recipe-chip {
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  padding: 0.2rem 0.48rem;
-  background: var(--bg);
-  border: 1px solid var(--rule-strong);
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-.cad-recipe-chip:hover { border-color: var(--wine-bright); color: var(--ink); }
-
+/* CAD Layers, Revisions & Check Triage */
 .cad-layer-list, .cad-rev-list {
   list-style: none;
   margin: 0;
@@ -1440,8 +1352,6 @@ button, input, select { font: inherit; color: inherit; }
 .check-wrap.is-triage-resolved,
 .check-wrap.is-triage-na { opacity: 0.56; }
 .check-triage-bar { display: flex; gap: 0.25rem; margin: -0.25rem 0 0.55rem; justify-content: flex-end; }
-.cad-alias-grid { display: flex; flex-wrap: wrap; gap: 0.3rem; max-height: 150px; overflow-y: auto; }
-.cad-log-list { margin: 0.3rem 0 0; padding-left: 1.1rem; font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-soft); max-height: 120px; overflow-y: auto; }
 
 /* Statusbar */
 .statusbar {

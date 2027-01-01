@@ -625,26 +625,6 @@
     </div>
 
     <!-- Slim Status Bar -->
-    <!-- Slim AutoCAD-Style Command Line & Natural-Language Automation Bar -->
-    <div class="cad-cli-bar" data-cad-cli-bar role="region" aria-label="CAD command line">
-      <div class="cad-cli-preview" data-cad-cli-preview hidden>
-        <span data-cad-cli-preview-text></span>
-        <div class="cad-cli-preview-btns">
-          <button type="button" class="btn-solid btn-xs" data-cad-cli-apply>Apply</button>
-          <button type="button" class="btn-outline btn-xs" data-cad-cli-cancel>Esc</button>
-        </div>
-      </div>
-      <div class="cad-cli-recipes" data-cad-cli-recipes hidden></div>
-      <form class="cad-cli-form" data-cad-cli-form>
-        <span class="cad-cli-prompt" data-cad-cli-prompt>CMD:</span>
-        <input id="cad-cli-input" class="cad-cli-input" data-cad-cli-input type="text" placeholder="WALL 4200 < 90  |  DOOR 900 north 600  |  make room 10m wide  |  HELP" autocomplete="off" spellcheck="false" aria-label="Type CAD command or natural language instruction">
-        <span class="cad-cli-out" data-cad-cli-out></span>
-        <button type="button" class="cad-cli-toggle" data-action="open-aliases" title="Custom command aliases &amp; action log">Aliases</button>
-        <button type="button" class="cad-cli-toggle" data-cad-cli-recipes-btn title="Automation recipes &amp; aliases">Recipes</button>
-        <button type="submit" class="cad-cli-run">Run</button>
-      </form>
-    </div>
-
     <footer class="statusbar">
       <div class="status-left">
         <span class="status-dot" aria-hidden="true"></span>
@@ -749,28 +729,6 @@
 
   <input type="file" accept=".dxf,text/plain" data-dxf-file-input hidden>
 
-  <!-- Custom Alias Editor & Action Log Macro Dialog -->
-  <div class="modal-backdrop" data-alias-backdrop hidden></div>
-  <div class="dialog-sheet" role="dialog" aria-modal="true" aria-labelledby="alias-heading" data-alias-modal hidden>
-    <div class="dialog-head">
-      <span class="mono-accent">CAD Automation</span>
-      <button type="button" class="cmd-esc" data-alias-close aria-label="Close aliases dialog">Close ×</button>
-    </div>
-    <h2 id="alias-heading" class="dialog-title">Command aliases &amp; action log</h2>
-    <p class="dialog-sub">Customize keyboard shortcuts saved in this browser, or turn your recent command log into a reusable macro.</p>
-    <form class="cloud-login-form" data-alias-form style="margin-bottom:0.75rem">
-      <input type="text" data-alias-key placeholder="Alias (e.g. DW)" maxlength="8" required style="width:110px">
-      <input type="text" data-alias-val placeholder="Command (e.g. DOOR 900)" required>
-      <button type="submit" class="btn-solid">Save</button>
-    </form>
-    <div class="cad-alias-grid" data-alias-list></div>
-    <h3 class="panel-heading" style="margin-top:0.9rem">Recent action log</h3>
-    <ul class="cad-log-list" data-alias-log></ul>
-    <div class="dialog-foot">
-      <button type="button" class="btn-solid" data-action="log-to-macro">Save log as macro</button>
-    </div>
-  </div>
-
   <!-- Command Palette (Ctrl/Cmd + K) -->
   <div class="cmd-backdrop" data-cmd-backdrop hidden></div>
   <div class="cmd-palette" role="dialog" aria-modal="true" aria-label="Command palette" data-cmd-palette hidden>
@@ -786,8 +744,7 @@
   <script src="weather.js?v=1"></script>
   <script src="cad-kernel.js"></script>
   <script src="cad-constraints.js?v=2"></script>
-  <script src="cad-cli.js?v=1"></script>
-  <script src="cad-workspace-bridge.js?v=2"></script>
+  <script src="cad-workspace-bridge.js?v=3"></script>
   <script src="structural.js?v=3"></script>
   <script src="cad-export.js?v=2"></script>
   <script src="lbm.js"></script>
