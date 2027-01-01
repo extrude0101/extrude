@@ -1997,11 +1997,15 @@
       <div class="sum-chip sum-missing"><strong>${res.summary.missing}</strong>○ Missing</div>
     `;
     checksList.innerHTML = '';
+    const triage = state.plan.checkTriage || (state.plan.checkTriage = {});
     res.results.forEach((item) => {
+      const wrap = document.createElement('div');
+      const tri = triage[item.id] || '';
+      wrap.className = `check-wrap${tri ? ` is-triage-${tri}` : ''}`;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `check-card status-${item.status}`;
-      const sym = item.status === 'ok' ? '✓ OK' : item.status === 'review' ? '! REVIEW' : '○ MISSING';
+      const sym = tri ? tri.toUpperCase() : (item.status === 'ok' ? '✓ OK' : item.status === 'review' ? '! REVIEW' : '○ MISSING');
       card.innerHTML = `
         <div class="check-top"><span class="check-group">${item.group}</span><span class="check-pill">${sym}</span></div>
         <div class="check-title">${item.title}</div>
@@ -2018,7 +2022,22 @@
         }
         setTimeout(() => state.highlightIds.clear(), 2800);
       });
-      checksList.appendChild(card);
+      const bar = document.createElement('div');
+      bar.className = 'check-triage-bar';
+      ['accepted', 'resolved', 'na'].forEach((st) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cad-mini-btn${tri === st ? ' is-on' : ''}`;
+        b.textContent = st === 'na' ? 'N/A' : (st === 'accepted' ? 'Accept' : 'Resolve');
+        b.addEventListener('click', () => {
+          triage[item.id] = tri === st ? '' : st;
+          saveLocal();
+          runAndRenderChecks();
+        });
+        bar.appendChild(b);
+      });
+      wrap.append(card, bar);
+      checksList.appendChild(wrap);
     });
   }
 

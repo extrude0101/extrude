@@ -314,10 +314,25 @@
         case 'FIT': api.fitView(); return { ok: true, msg: 'Zoomed to fit' };
         case 'UNDO': api.undo(); return { ok: true, msg: 'Undid last action' };
         case 'REDO': api.redo(); return { ok: true, msg: 'Redid action' };
-        case 'TRIM':
-        case 'EXTEND':
-        case 'FILLET':
-          return { ok: true, msg: `${cmd} works interactively: drag wall endpoints with OSNAP (END/INT/PERP)` };
+        case 'TRIM': {
+          const wSel = sel.find((s) => s.kind === 'wall');
+          const res = CON.trimWall(plan, wSel ? wSel.id : (plan.walls[plan.walls.length - 1] || {}).id);
+          if (res.ok) api.commit(res.msg);
+          return res;
+        }
+        case 'EXTEND': {
+          const wSel = sel.find((s) => s.kind === 'wall');
+          const res = CON.extendWall(plan, wSel ? wSel.id : (plan.walls[plan.walls.length - 1] || {}).id);
+          if (res.ok) api.commit(res.msg);
+          return res;
+        }
+        case 'FILLET': {
+          const ws = sel.filter((s) => s.kind === 'wall');
+          const rMm = Number(args[0]) || 0;
+          const res = CON.filletWalls(plan, ws[0]?.id, ws[1]?.id, rMm);
+          if (res.ok) api.commit(res.msg);
+          return res;
+        }
 
         default:
           return { ok: false, msg: `Unknown command "${cmd}". Try HELP or a natural sentence.` };
@@ -563,6 +578,105 @@
       a.href = url; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setOut('Exported schedules CSV');
+    });
+
+    // DXF Plan Import
+    const dxfInput = document.querySelector('[data-dxf-file-input]');
+    document.querySelector('[data-action="import-dxf"]')?.addEventListener('click', () => dxfInput && dxfInput.click());
+    dxfInput && dxfInput.addEventListener('change', () => {
+      const file = dxfInput.files && dxfInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = CON.importDXF(String(reader.result || ''));
+        if (!res.ok) { setOut(res.msg, true); return; }
+        const p = api.getPlan();
+        p.walls = res.walls;
+        p.openings = [];
+        api.commit(`Imported ${res.count} wall(s) from DXF`);
+        api.fitView();
+        setOut(`Imported ${res.count} walls from ${file.name}`);
+      };
+      reader.readAsText(file);
+      dxfInput.value = '';
+    });
+
+    // View-Only Client Share Link (#view=<base64>)
+    document.querySelector('[data-action="copy-share-link"]')?.addEventListener('click', async () => {
+      try {
+        const p = api.getPlan();
+        const slim = { title: p.title, ceilingHeight: p.ceilingHeight, walls: p.walls, openings: p.openings, items: p.items, rooms: p.rooms };
+        const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
+        const url = `${window.location.origin}${window.location.pathname}#view=${b64}`;
+        if (navigator.clipboard) await navigator.clipboard.writeText(url);
+        setOut(`Copied view-only link (${Math.round(url.length / 1024)} KB)`);
+      } catch {
+        setOut('Plan too large for URL hash — use Export JSON instead', true);
+      }
+    });
+
+    // Load read-only shared link if present
+    if (window.location.hash && window.location.hash.startsWith('#view=')) {
+      try {
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(window.location.hash.slice(6)))));
+        if (decoded && Array.isArray(decoded.walls)) {
+          const p = api.getPlan();
+          p.title = `${decoded.title || 'Shared plan'} (view-only)`;
+          p.walls = decoded.walls;
+          p.openings = decoded.openings || [];
+          p.items = decoded.items || [];
+          p.rooms = decoded.rooms || [];
+          if (decoded.ceilingHeight) p.ceilingHeight = decoded.ceilingHeight;
+          api.commit('Opened shared view-only plan');
+          api.fitView();
+        }
+      } catch { setOut('Invalid share link payload', true); }
+    }
+
+    // Visual Custom Alias Editor & Action Log Macro Builder
+    const aliasModal = document.querySelector('[data-alias-modal]');
+    const aliasBackdrop = document.querySelector('[data-alias-backdrop]');
+    const aliasListEl = document.querySelector('[data-alias-list]');
+    const aliasLogEl = document.querySelector('[data-alias-log]');
+    const aliasForm = document.querySelector('[data-alias-form]');
+    const aliasKeyIn = document.querySelector('[data-alias-key]');
+    const aliasValIn = document.querySelector('[data-alias-val]');
+
+    function renderAliasesAndLog() {
+      if (aliasListEl) {
+        const all = host.getAliases();
+        aliasListEl.innerHTML = Object.entries(all).slice(0, 28)
+          .map(([k, v]) => `<span class="cad-recipe-chip"><strong>${k}</strong> → ${v}</span>`).join('');
+      }
+      if (aliasLogEl) {
+        const lg = host.getLog();
+        aliasLogEl.innerHTML = lg.length
+          ? lg.slice(-10).map((e) => `<li>${e.raw}</li>`).join('')
+          : '<li style="color:#888">No commands executed yet.</li>';
+      }
+    }
+    const closeAlias = () => { if (aliasModal) aliasModal.hidden = true; if (aliasBackdrop) aliasBackdrop.hidden = true; };
+    document.querySelector('[data-action="open-aliases"]')?.addEventListener('click', () => {
+      renderAliasesAndLog();
+      if (aliasModal) aliasModal.hidden = false;
+      if (aliasBackdrop) aliasBackdrop.hidden = false;
+    });
+    document.querySelector('[data-alias-close]')?.addEventListener('click', closeAlias);
+    aliasBackdrop && aliasBackdrop.addEventListener('click', closeAlias);
+    aliasForm && aliasForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (host.setAlias(aliasKeyIn.value, aliasValIn.value)) {
+        setOut(`Saved alias ${aliasKeyIn.value.toUpperCase()} → ${aliasValIn.value.toUpperCase()}`);
+        aliasKeyIn.value = ''; aliasValIn.value = '';
+        renderAliasesAndLog();
+      }
+    });
+    document.querySelector('[data-action="log-to-macro"]')?.addEventListener('click', () => {
+      const cmds = host.getLog().map((e) => e.raw);
+      if (!cmds.length) { setOut('Run commands first to save as macro', true); return; }
+      const name = `seq${Object.keys(host.getMacros()).length + 1}`;
+      const r = host.exec(`MACRO ${name} ${cmds.join('; ')}`);
+      setOut(r.msg);
     });
 
     api.onRefresh = () => {

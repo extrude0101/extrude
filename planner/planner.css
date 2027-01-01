@@ -1437,6 +1437,11 @@ button, input, select { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .cad-mini-btn.is-on { border-color: var(--wine-bright); color: var(--ink); }
+.check-wrap.is-triage-resolved,
+.check-wrap.is-triage-na { opacity: 0.56; }
+.check-triage-bar { display: flex; gap: 0.25rem; margin: -0.25rem 0 0.55rem; justify-content: flex-end; }
+.cad-alias-grid { display: flex; flex-wrap: wrap; gap: 0.3rem; max-height: 150px; overflow-y: auto; }
+.cad-log-list { margin: 0.3rem 0 0; padding-left: 1.1rem; font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-soft); max-height: 120px; overflow-y: auto; }
 
 /* Statusbar */
 .statusbar {

@@ -253,6 +253,122 @@
     return rows.join('\n');
   }
 
+  /* ------------------------------------------------------------------------
+     Real Geometric Editing: TRIM, EXTEND, FILLET & DXF LINE Importer
+     ------------------------------------------------------------------------ */
+  function lineLineIntersection(w1, w2) {
+    const x1 = w1.x1, y1 = w1.y1, x2 = w1.x2, y2 = w1.y2;
+    const x3 = w2.x1, y3 = w2.y1, x4 = w2.x2, y4 = w2.y2;
+    const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(denom) < 1e-6) return null;
+    const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+    const u = ((x1 - x3) * (y1 - y2) - (y1 - y3) * (x1 - x2)) / denom;
+    return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1), t, u };
+  }
+
+  function trimWall(plan, wallId) {
+    const target = (plan.walls || []).find((w) => w.id === wallId);
+    if (!target) return { ok: false, msg: 'Select a wall to trim' };
+    let bestT = null;
+    for (const other of plan.walls) {
+      if (other.id === target.id) continue;
+      const ix = lineLineIntersection(target, other);
+      if (ix && ix.t > 0.05 && ix.t < 0.95 && ix.u >= -0.02 && ix.u <= 1.02) {
+        if (bestT === null || ix.t > bestT) bestT = ix.t;
+      }
+    }
+    if (bestT === null) return { ok: false, msg: 'No crossing wall intersection found to trim back to' };
+    target.x2 = Math.round(target.x1 + (target.x2 - target.x1) * bestT);
+    target.y2 = Math.round(target.y1 + (target.y2 - target.y1) * bestT);
+    return { ok: true, msg: `Trimmed wall to (${target.x2}, ${target.y2})` };
+  }
+
+  function extendWall(plan, wallId, maxExtendMm = 6000) {
+    const target = (plan.walls || []).find((w) => w.id === wallId);
+    if (!target) return { ok: false, msg: 'Select a wall to extend' };
+    const len = Math.max(1, dist(target.x1, target.y1, target.x2, target.y2));
+    const maxT = 1 + maxExtendMm / len;
+    let best = null;
+    for (const other of plan.walls) {
+      if (other.id === target.id) continue;
+      const ix = lineLineIntersection(target, other);
+      if (ix && ix.t > 1.01 && ix.t <= maxT && ix.u >= -0.02 && ix.u <= 1.02) {
+        if (!best || ix.t < best.t) best = ix;
+      }
+    }
+    if (!best) return { ok: false, msg: 'No target wall found along extension ray' };
+    target.x2 = Math.round(best.x);
+    target.y2 = Math.round(best.y);
+    return { ok: true, msg: `Extended wall to (${target.x2}, ${target.y2})` };
+  }
+
+  function filletWalls(plan, wallIdA, wallIdB, radiusMm = 0) {
+    const a = (plan.walls || []).find((w) => w.id === wallIdA);
+    const b = (plan.walls || []).find((w) => w.id === wallIdB);
+    if (!a || !b || a.id === b.id) return { ok: false, msg: 'Select two walls (Shift+click) for FILLET' };
+    const ix = lineLineIntersection(a, b);
+    if (!ix) return { ok: false, msg: 'Selected walls are parallel' };
+
+    const updateNearestEnd = (w, px, py) => {
+      const d1 = dist(w.x1, w.y1, px, py), d2 = dist(w.x2, w.y2, px, py);
+      if (d1 <= d2) { w.x1 = Math.round(px); w.y1 = Math.round(py); return { x: w.x2, y: w.y2 }; }
+      w.x2 = Math.round(px); w.y2 = Math.round(py); return { x: w.x1, y: w.y1 };
+    };
+
+    if (radiusMm > 20) {
+      const farA = updateNearestEnd(a, ix.x, ix.y);
+      const farB = updateNearestEnd(b, ix.x, ix.y);
+      const lA = Math.max(1, dist(farA.x, farA.y, ix.x, ix.y));
+      const lB = Math.max(1, dist(farB.x, farB.y, ix.x, ix.y));
+      const r = Math.min(radiusMm, lA * 0.45, lB * 0.45);
+      const pA = { x: Math.round(ix.x + ((farA.x - ix.x) / lA) * r), y: Math.round(ix.y + ((farA.y - ix.y) / lA) * r) };
+      const pB = { x: Math.round(ix.x + ((farB.x - ix.x) / lB) * r), y: Math.round(ix.y + ((farB.y - ix.y) / lB) * r) };
+      updateNearestEnd(a, pA.x, pA.y);
+      updateNearestEnd(b, pB.x, pB.y);
+      plan.walls.push({ id: `w-fil-${Date.now().toString(36)}`, x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y, t: Math.min(a.t || 160, b.t || 160), isExterior: Boolean(a.isExterior && b.isExterior) });
+      return { ok: true, msg: `Filleted corner with ${Math.round(r)} mm chamfer` };
+    }
+
+    updateNearestEnd(a, ix.x, ix.y);
+    updateNearestEnd(b, ix.x, ix.y);
+    return { ok: true, msg: `Joined walls cleanly at (${Math.round(ix.x)}, ${Math.round(ix.y)})` };
+  }
+
+  function importDXF(text) {
+    const raw = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    const walls = [];
+    let i = 0;
+    while (i < raw.length - 1) {
+      const code = raw[i].trim();
+      const val = (raw[i + 1] || '').trim();
+      if (code === '0' && val === 'LINE') {
+        let layer = 'WALLS', x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        i += 2;
+        while (i < raw.length - 1) {
+          const c = raw[i].trim(), v = (raw[i + 1] || '').trim();
+          if (c === '0') break;
+          if (c === '8') layer = v.toUpperCase();
+          else if (c === '10') x1 = Number(v);
+          else if (c === '20') y1 = -Number(v); // DXF Y-up -> plan Y-down
+          else if (c === '11') x2 = Number(v);
+          else if (c === '21') y2 = -Number(v);
+          i += 2;
+        }
+        if (/WALL|A-WALL|0/.test(layer) && dist(x1, y1, x2, y2) >= 120) {
+          walls.push({ id: `w-dxf-${walls.length + 1}`, x1: Math.round(x1), y1: Math.round(y1), x2: Math.round(x2), y2: Math.round(y2), t: 160, isExterior: false });
+        }
+        continue;
+      }
+      i += 2;
+    }
+    if (!walls.length) return { ok: false, msg: 'No WALL/LINE entities found in DXF' };
+    // Normalize origin near (0, 0)
+    const minX = Math.min(...walls.map((w) => Math.min(w.x1, w.x2)));
+    const minY = Math.min(...walls.map((w) => Math.min(w.y1, w.y2)));
+    walls.forEach((w) => { w.x1 -= minX; w.x2 -= minX; w.y1 -= minY; w.y2 -= minY; });
+    return { ok: true, walls, count: walls.length };
+  }
+
   const api = {
     DEFAULT_LAYERS,
     ensureLayers,
@@ -263,7 +379,11 @@
     resizePlanDimension,
     buildSchedules,
     runPreExportCheck,
-    schedulesToCSV
+    schedulesToCSV,
+    trimWall,
+    extendWall,
+    filletWalls,
+    importDXF
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
