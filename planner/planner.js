@@ -1556,6 +1556,7 @@
     camPresetsEl.hidden = mode === '2d';
     overlayBarEl.hidden = mode !== '2d';
     if (airflowPanel) airflowPanel.hidden = mode !== '2d' || !state.overlays.airflow;
+    if (cfd3dToggle) cfd3dToggle.hidden = mode !== '3d';
     if (structPanel) structPanel.hidden = (mode !== '2d' && mode !== '3d') || !state.overlays.structure;
     if (cfd3dPanel) cfd3dPanel.hidden = mode !== '3d' || !state.cfd3d.active;
     walkControls.hidden = mode !== 'walk';

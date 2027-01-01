@@ -540,6 +540,9 @@
       }
     }
 
+    const drawnLabelBoxes = [];
+    const overlapsBox = (x, y, w, h) => drawnLabelBoxes.some((b) => !(x + w < b.x || x > b.x + b.w || y + h < b.y || y > b.y + b.h));
+
     // 3. S-BEAM continuous primary beams (S-101 Framing sheet only!)
     if (showBeams) {
       for (const b of struct.beams) {
@@ -564,17 +567,19 @@
           ctx.font = '600 7.5px "IBM Plex Mono", monospace';
           const lbl = `${b.mark} ${b.bMm}×${b.dMm}`;
           const tw = ctx.measureText(lbl).width + 6;
-          ctx.fillStyle = light ? 'rgba(248,244,240,0.94)' : 'rgba(20,19,21,0.94)';
-          ctx.fillRect(lx - tw / 2, ly - 6, tw, 12);
-          ctx.fillStyle = long ? '#f2cf7e' : '#a8cce8';
-          ctx.fillText(lbl, lx, ly + 0.5);
+          const th = 12;
+          if (!overlapsBox(lx - tw / 2, ly - th / 2, tw, th)) {
+            drawnLabelBoxes.push({ x: lx - tw / 2, y: ly - th / 2, w: tw, h: th });
+            ctx.fillStyle = light ? 'rgba(248,244,240,0.94)' : 'rgba(20,19,21,0.94)';
+            ctx.fillRect(lx - tw / 2, ly - th / 2, tw, th);
+            ctx.fillStyle = long ? '#f2cf7e' : '#a8cce8';
+            ctx.fillText(lbl, lx, ly + 0.5);
+          }
         }
       }
     }
 
     // 4. S-COLS solid hatched RCC pillars (compact non-colliding badges!)
-    const drawnLabelBoxes = [];
-    const overlapsBox = (x, y, w, h) => drawnLabelBoxes.some((b) => !(x + w < b.x || x > b.x + b.w || y + h < b.y || y > b.y + b.h));
     for (const c of struct.columns) {
       const p = w2s(c.x, c.y);
       const pw = Math.max(11, c.bMm * sc);

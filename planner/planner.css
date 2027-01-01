@@ -1553,7 +1553,8 @@ button, input, select { font: inherit; color: inherit; }
   .cam-presets { top: 0.5rem; right: 0.5rem; }
   .floor-bar { top: 2.6rem; left: 0.5rem; max-width: calc(100% - 1rem); }
   .cam-presets button, .overlay-bar button { padding: 0.24rem 0.38rem; font-size: 0.55rem; }
-  .statusbar { padding-inline: 0.55rem; font-size: 0.56rem; }
+  .statusbar { padding-inline: 0.55rem; font-size: 0.55rem; gap: 0.4rem; }
+  .statusbar [data-stat-perim], .statusbar [data-stat-perim] + .sep, .statusbar [data-stat-footprint], .statusbar [data-stat-footprint] + .sep { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
