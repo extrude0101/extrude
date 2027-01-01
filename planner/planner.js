@@ -8,6 +8,7 @@
   const CAT = window.EXTRUDE_CATALOG;
   const CHK = window.EXTRUDE_CHECKS;
   const CAD = window.EXTRUDE_CAD;
+  const STRUCT = window.EXTRUDE_STRUCT;
 
   const STORAGE_KEY = 'extrude.plan.v1';
   const PROJECTS_KEY = 'extrude.projects.v1';
@@ -437,7 +438,9 @@
     snap: 100,
     ortho: true,
     showDims: true,
-    overlays: { airflow: false, loads: false, compass: false },
+    overlays: { structure: false, airflow: false, loads: false, compass: false },
+    structOpts: { storeys: 2, code: 'IS456', wallMaterial: 'brick', concreteGrade: 'M25', sbcKpa: 150, seismicZone: 'III', maxSpanMm: 4500 },
+    struct: null,
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
     cfd3d: { active: false, slice: 0.48, uInMs: 1.5, deltaTC: 6, colorMode: 'speed' },
     osnap: null,
@@ -508,6 +511,21 @@
   const panelExpandBtn = document.querySelector('[data-panel-expand]');
   const panelSnapBtn = document.querySelector('[data-panel-snap]');
   const airflowPanel = document.querySelector('[data-airflow-panel]');
+  const structPanel = document.querySelector('[data-struct-panel]');
+  const stStoreysEl = document.querySelector('[data-st-storeys]');
+  const stCodeEl = document.querySelector('[data-st-code]');
+  const stMatEl = document.querySelector('[data-st-mat]');
+  const stGradeEl = document.querySelector('[data-st-grade]');
+  const stSbcEl = document.querySelector('[data-st-sbc]');
+  const stSeismicEl = document.querySelector('[data-st-seismic]');
+  const stMassEl = document.querySelector('[data-st-mass]');
+  const stPuEl = document.querySelector('[data-st-pu]');
+  const stCountsEl = document.querySelector('[data-st-counts]');
+  const stSpanEl = document.querySelector('[data-st-span]');
+  const stUtilEl = document.querySelector('[data-st-util]');
+  const stOvlEl = document.querySelector('[data-st-ovl]');
+  const stWarnsEl = document.querySelector('[data-st-warns]');
+  const stSchedBody = document.querySelector('[data-st-sched] tbody');
   const afSpeedInput = document.querySelector('[data-af-speed]');
   const afReverseBtn = document.querySelector('[data-af-reverse]');
   const afModeBtn = document.querySelector('[data-af-solver-mode]');
@@ -695,8 +713,31 @@
       `<span>Edges: <strong>${topo.edges.length}</strong></span>`;
   }
 
+  function refreshStructure() {
+    if (!STRUCT) return;
+    state.struct = STRUCT.analyzeStructure(state.plan, state.topo, state.structOpts);
+    const s = state.struct.summary;
+    if (stMassEl) stMassEl.textContent = `${s.totalMassTonnes.toFixed(0)} t`;
+    if (stPuEl) stPuEl.textContent = `${Math.round(s.totalFactoredKN)} kN`;
+    if (stCountsEl) stCountsEl.textContent = `${s.colCount}/${s.beamCount}`;
+    if (stSpanEl) stSpanEl.textContent = `${s.maxSpanM.toFixed(2)} m`;
+    if (stUtilEl) stUtilEl.textContent = `${s.maxUtilPct}%`;
+    if (stOvlEl) stOvlEl.textContent = String(s.overlapCount);
+    if (stWarnsEl) {
+      stWarnsEl.innerHTML = state.struct.warnings
+        .map((w) => `<li class="is-${w.level}"><strong>${w.title}:</strong> ${w.detail}</li>`).join('');
+    }
+    if (stSchedBody) {
+      stSchedBody.innerHTML = state.struct.columns.map((c, idx) => {
+        const f = state.struct.footings[idx];
+        return `<tr class="${c.ok ? '' : 'is-over'}"><td>${c.mark}</td><td>${c.gridRef}</td><td>${c.bMm}×${c.dMm}</td><td>${Math.round(c.factoredKN)}</td><td>${f ? `${f.sideM.toFixed(1)}m${f.overlap ? '!' : ''}` : '—'}</td></tr>`;
+      }).join('');
+    }
+  }
+
   function refreshAll() {
     refreshTopology();
+    refreshStructure();
     updateStats();
     renderInspector();
     renderRoomsList();
@@ -881,7 +922,13 @@
       }
     }
 
-    // Load awareness heatmap overlay (preliminary)
+    // AutoCAD Structural Framing Overlay (S-GRID / S-FNDN / S-BEAM / S-COLS)
+    if (showOverlays && state.overlays.structure && STRUCT && state.struct) {
+      STRUCT.drawStructural2D(targetCtx, w2s, sc, state.struct, light);
+      drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 36, `CONCEPT STRUCTURE (G+${Math.max(0, state.structOpts.storeys - 1)} · ${state.structOpts.code}) · NOT FOR CONSTRUCTION`, '#e5a95a', light);
+    }
+
+    // Load awareness heatmap overlay (furniture weight only)
     if (showOverlays && state.overlays.loads && state.checksResult) {
       for (const cell of state.checksResult.loadCells) {
         const p = w2s(cell.x, cell.y);
@@ -1315,6 +1362,9 @@
     });
 
     // Live 3D D3Q19 Lattice-Boltzmann CFD velocity vectors
+    if (state.overlays.structure && STRUCT && state.struct) {
+      STRUCT.drawStructural3D(ctx, proj, b, state.plan.ceilingHeight || 2700, state.struct);
+    }
     if (state.cfd3d.active && window.EXTRUDE_CFD3D) {
       const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, b, state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC);
       s3.drawIn3D(ctx, proj, state.plan.ceilingHeight || 2700, state.cfd3d.slice, state.cfd3d.colorMode);
@@ -1496,6 +1546,7 @@
     camPresetsEl.hidden = mode === '2d';
     overlayBarEl.hidden = mode !== '2d';
     if (airflowPanel) airflowPanel.hidden = mode !== '2d' || !state.overlays.airflow;
+    if (structPanel) structPanel.hidden = (mode !== '2d' && mode !== '3d') || !state.overlays.structure;
     if (cfd3dPanel) cfd3dPanel.hidden = mode !== '3d' || !state.cfd3d.active;
     walkControls.hidden = mode !== 'walk';
     hintEl.hidden = mode === 'walk';
@@ -2418,6 +2469,30 @@
       const cx = w.x1 + dx * op.tPos, cy = w.y1 + dy * op.tPos, half = op.width / 2;
       addLine(op.type === 'door' ? 'DOORS' : 'WINDOWS', cx - ux * half, cy - uy * half, cx + ux * half, cy + uy * half);
     }
+    // Export AutoCAD Structural Layers (S-GRID, S-BEAM, S-COLS, S-FNDN)
+    if (state.struct) {
+      const gxMin = Math.min(...state.struct.gridX.map((g) => g.x)) - 400;
+      const gxMax = Math.max(...state.struct.gridX.map((g) => g.x)) + 400;
+      const gyMin = Math.min(...state.struct.gridY.map((g) => g.y)) - 400;
+      const gyMax = Math.max(...state.struct.gridY.map((g) => g.y)) + 400;
+      for (const g of state.struct.gridX) addLine('S-GRID', g.x, gyMin, g.x, gyMax);
+      for (const g of state.struct.gridY) addLine('S-GRID', gxMin, g.y, gxMax, g.y);
+      for (const bm of state.struct.beams) addLine('S-BEAM', bm.x1, bm.y1, bm.x2, bm.y2);
+      for (const c of state.struct.columns) {
+        const hw = c.bMm * 0.5, hd = c.dMm * 0.5;
+        addLine('S-COLS', c.x - hw, c.y - hd, c.x + hw, c.y - hd);
+        addLine('S-COLS', c.x + hw, c.y - hd, c.x + hw, c.y + hd);
+        addLine('S-COLS', c.x + hw, c.y + hd, c.x - hw, c.y + hd);
+        addLine('S-COLS', c.x - hw, c.y + hd, c.x - hw, c.y - hd);
+      }
+      for (const f of state.struct.footings) {
+        const h = f.sideMm * 0.5;
+        addLine('S-FNDN', f.x - h, f.y - h, f.x + h, f.y - h);
+        addLine('S-FNDN', f.x + h, f.y - h, f.x + h, f.y + h);
+        addLine('S-FNDN', f.x + h, f.y + h, f.x - h, f.y + h);
+        addLine('S-FNDN', f.x - h, f.y + h, f.x - h, f.y - h);
+      }
+    }
     out.push('0', 'ENDSEC', '0', 'EOF');
     const blob = new Blob([out.join('\n')], { type: 'application/dxf' });
     const url = URL.createObjectURL(blob);
@@ -2491,6 +2566,10 @@
     btn && btn.setAttribute('aria-pressed', String(state.overlays[name]));
     if (name === 'airflow' && airflowPanel) {
       airflowPanel.hidden = !state.overlays.airflow || state.mode !== '2d';
+    }
+    if (name === 'structure' && structPanel) {
+      refreshStructure();
+      structPanel.hidden = !state.overlays.structure || (state.mode !== '2d' && state.mode !== '3d');
     }
   }
 
@@ -2624,9 +2703,9 @@
   document.querySelector('[data-action="export-ifc"]')?.addEventListener('click', () => {
     if (!window.EXTRUDE_CAD_EXPORT) return;
     syncActiveFloorToRoot();
-    const ifc = window.EXTRUDE_CAD_EXPORT.buildIFC4(state.plan, state.topo);
+    const ifc = window.EXTRUDE_CAD_EXPORT.buildIFC4(state.plan, state.topo, state.struct);
     triggerDownload(new Blob([ifc], { type: 'application/x-step' }), `${slugTitle()}.ifc`);
-    showToast('Exported BIM IFC4 (walls, openings, spaces & objects)');
+    showToast('Exported BIM IFC4 (walls, framing, openings & objects)');
   });
   document.querySelector('[data-action="export-stl"]')?.addEventListener('click', () => {
     if (!window.EXTRUDE_CAD_EXPORT) return;
@@ -2970,6 +3049,19 @@
     state.airflow.proposal = null;
     if (afPropBox) afPropBox.hidden = true;
   });
+
+  const bindStructOpt = (el, key, isNum = false) => {
+    el && el.addEventListener('change', () => {
+      state.structOpts[key] = isNum ? Number(el.value) : el.value;
+      refreshStructure();
+    });
+  };
+  bindStructOpt(stStoreysEl, 'storeys', true);
+  bindStructOpt(stCodeEl, 'code');
+  bindStructOpt(stMatEl, 'wallMaterial');
+  bindStructOpt(stGradeEl, 'concreteGrade');
+  bindStructOpt(stSbcEl, 'sbcKpa', true);
+  bindStructOpt(stSeismicEl, 'seismicZone');
 
   // Boot
   orthoBtn.classList.toggle('is-on', state.ortho);

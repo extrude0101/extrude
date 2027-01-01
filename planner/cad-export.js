@@ -366,7 +366,7 @@ boundaryField {
   /* ------------------------------------------------------------------------
      3. IFC4 BIM STEP Exporter (Walls, Doors, Windows, Spaces, House Objects)
      ------------------------------------------------------------------------ */
-  function buildIFC4(plan, topo = null) {
+  function buildIFC4(plan, topo = null, struct = null) {
     let eid = 1;
     const lines = [];
     const add = (expr) => { const id = eid++; lines.push(`#${id}=${expr};`); return `#${id}`; };
@@ -438,6 +438,21 @@ boundaryField {
     for (const it of plan.items || []) {
       if (it.hidden || FLAT_SKIP.has(it.type)) continue;
       makeBoxProduct('IFCFURNISHINGELEMENT', it.id, it.name || it.type, (it.x + it.w * 0.5) * 0.001, -(it.y + it.d * 0.5) * 0.001, 0, it.w * 0.001, it.d * 0.001, (it.h || 500) * 0.001, -((it.rot || 0) * Math.PI) / 180);
+    }
+    // Structural Framing Entities (IFCCOLUMN, IFCBEAM, IFCFOOTING)
+    if (struct && Array.isArray(struct.columns)) {
+      for (const c of struct.columns) {
+        makeBoxProduct('IFCCOLUMN', c.id, c.mark || 'Column', c.x * 0.001, -c.y * 0.001, 0, c.bMm * 0.001, c.dMm * 0.001, chM, 0);
+      }
+      for (const bm of struct.beams || []) {
+        const dx = bm.x2 - bm.x1, dy = bm.y2 - bm.y1;
+        const lenM = Math.hypot(dx, dy) * 0.001;
+        if (lenM < 0.05) continue;
+        makeBoxProduct('IFCBEAM', bm.id, bm.mark || 'Beam', (bm.x1 + dx * 0.5) * 0.001, -(bm.y1 + dy * 0.5) * 0.001, Math.max(0, chM - bm.dMm * 0.001), lenM, bm.bMm * 0.001, bm.dMm * 0.001, -Math.atan2(dy, dx));
+      }
+      for (const f of struct.footings || []) {
+        makeBoxProduct('IFCFOOTING', f.id, f.mark || 'Footing', f.x * 0.001, -f.y * 0.001, -0.45, f.sideMm * 0.001, f.sideMm * 0.001, 0.45, 0);
+      }
     }
     // Spaces (auto-rooms or saved rooms)
     const rms = (topo && topo.rooms && topo.rooms.length) ? topo.rooms : (plan.rooms || []);

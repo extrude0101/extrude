@@ -235,9 +235,80 @@
 
         <!-- Contextual Canvas Overlay Toggles (2D) -->
         <div class="overlay-bar" data-overlay-bar>
-          <button type="button" data-overlay="airflow" aria-pressed="false" title="Toggle Illustrative airflow (not CFD)">Airflow</button>
-          <button type="button" data-overlay="loads" aria-pressed="false" title="Toggle preliminary load mass heatmap">Mass</button>
+          <button type="button" data-overlay="structure" aria-pressed="false" title="Toggle AutoCAD-style structural grid, columns, beams & footing concept">Structure</button>
+          <button type="button" data-overlay="airflow" aria-pressed="false" title="Toggle 2D LBM airflow solver">Airflow</button>
+          <button type="button" data-overlay="loads" aria-pressed="false" title="Toggle furniture weight heatmap (not building mass)">Furn. Mass</button>
           <button type="button" data-overlay="compass" aria-pressed="false" title="Toggle illustrative north arrow">North</button>
+        </div>
+
+        <!-- Structural Framing & Building Mass Panel (CONCEPT DRAFT — NOT FOR CONSTRUCTION) -->
+        <div class="airflow-panel struct-panel" data-struct-panel hidden role="region" aria-label="Preliminary structural framing controls">
+          <div class="af-head">
+            <span>Structure (S-GRID / COLS)</span>
+            <span style="color:#e5a95a">Concept</span>
+          </div>
+          <div class="struct-warn-banner">NOT FOR CONSTRUCTION — Preliminary gravity concept only. Soil test, seismic 3D FEA, rebar/BBS &amp; licensed structural engineer sign-off required.</div>
+          <div class="af-row">
+            <label for="st-storeys">Storeys</label>
+            <select id="st-storeys" data-st-storeys>
+              <option value="1">G (1 floor)</option>
+              <option value="2" selected>G+1 (2 floors)</option>
+              <option value="3">G+2 (3 floors)</option>
+              <option value="4">G+3 (4 floors)</option>
+            </select>
+          </div>
+          <div class="af-row">
+            <label for="st-code">Code</label>
+            <select id="st-code" data-st-code>
+              <option value="IS456">IS 456:2000 (India)</option>
+              <option value="ACI318">ACI 318-19 (US)</option>
+            </select>
+          </div>
+          <div class="af-row">
+            <label for="st-mat">Walls</label>
+            <select id="st-mat" data-st-mat>
+              <option value="brick">Brick (19 kN/m³)</option>
+              <option value="aac">AAC block (6.5 kN/m³)</option>
+              <option value="hollow">Hollow block (14 kN/m³)</option>
+              <option value="concrete">Solid RCC (25 kN/m³)</option>
+            </select>
+          </div>
+          <div class="af-row">
+            <label for="st-grade">Concrete</label>
+            <select id="st-grade" data-st-grade>
+              <option value="M20">M20 (20 MPa)</option>
+              <option value="M25" selected>M25 (25 MPa)</option>
+              <option value="M30">M30 (30 MPa)</option>
+            </select>
+          </div>
+          <div class="af-row">
+            <label for="st-sbc">Soil SBC</label>
+            <input id="st-sbc" type="number" min="50" max="500" step="10" value="150" data-st-sbc style="width:72px">
+          </div>
+          <div class="af-row">
+            <label for="st-seismic">Seismic</label>
+            <select id="st-seismic" data-st-seismic>
+              <option value="II">Zone II (Low)</option>
+              <option value="III" selected>Zone III (Mod)</option>
+              <option value="IV">Zone IV (High)</option>
+              <option value="V">Zone V (Severe)</option>
+            </select>
+          </div>
+          <div class="af-stats" data-st-stats>
+            <span>Mass: <strong data-st-mass>—</strong></span>
+            <span>P<sub>u</sub>: <strong data-st-pu>—</strong></span>
+            <span>Cols/Bms: <strong data-st-counts>—</strong></span>
+            <span>Max span: <strong data-st-span>—</strong></span>
+            <span>Peak util: <strong data-st-util>—</strong></span>
+            <span>Overlaps: <strong data-st-ovl>0</strong></span>
+          </div>
+          <ul class="struct-warns" data-st-warns></ul>
+          <div class="struct-sched-wrap">
+            <table class="struct-sched" data-st-sched>
+              <thead><tr><th>Mark</th><th>Grid</th><th>Size</th><th>P<sub>u</sub></th><th>Fdn</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Airflow Panel: Browser 2D LBM Solver + Illustrative Streamlines -->
@@ -618,7 +689,8 @@
 
   <script src="sync.js"></script>
   <script src="cad-kernel.js"></script>
-  <script src="cad-export.js"></script>
+  <script src="structural.js?v=1"></script>
+  <script src="cad-export.js?v=2"></script>
   <script src="lbm.js"></script>
   <script src="lbm3d-worker.js?v=2"></script>
   <script src="lbm3d.js?v=2"></script>

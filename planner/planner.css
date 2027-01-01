@@ -887,6 +887,72 @@ button, input, select { font: inherit; color: inherit; }
   line-height: 1.4;
   color: var(--ink-soft);
 }
+/* Structural Concept Panel (AutoCAD S-GRID / S-COLS / S-BEAM / S-FNDN) */
+.struct-panel {
+  width: 268px;
+  max-height: calc(100% - 64px);
+  overflow-y: auto;
+}
+.struct-panel select,
+.struct-panel input[type="number"] {
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  padding: 0.2rem 0.35rem;
+}
+.struct-warn-banner {
+  padding: 0.38rem 0.5rem;
+  background: rgba(214, 82, 94, 0.14);
+  border: 1px solid rgba(224, 108, 117, 0.55);
+  color: #ffb0b7;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  line-height: 1.38;
+  letter-spacing: 0.02em;
+}
+.struct-warns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.struct-warns li {
+  padding: 0.28rem 0.42rem;
+  border-left: 2px solid var(--rule-strong);
+  background: var(--bg);
+  font-size: 0.59rem;
+  line-height: 1.32;
+  color: var(--ink-soft);
+}
+.struct-warns li.is-critical { border-left-color: #e06c75; color: #ffb3ba; }
+.struct-warns li.is-review { border-left-color: #e5a95a; color: #f2cf94; }
+.struct-warns li.is-missing { border-left-color: #82aed2; }
+.struct-sched-wrap {
+  max-height: 120px;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+.struct-sched {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+}
+.struct-sched th,
+.struct-sched td {
+  padding: 0.22rem 0.3rem;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.struct-sched th { color: var(--ink-soft); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+.struct-sched tr.is-over td { color: #ff9ca3; }
+
 .af-prop-actions { display: flex; gap: 0.4rem; }
 .af-prop-actions button { flex: 1; }
 .af-dot {
