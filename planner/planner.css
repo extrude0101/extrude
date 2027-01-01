@@ -1176,6 +1176,73 @@ button, input, select { font: inherit; color: inherit; }
 .proj-info span { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-quiet); }
 .proj-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
 
+/* Optional Supabase Cloud Sync block */
+.cloud-box {
+  padding: 0.85rem 0.95rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--wine-bright);
+  margin-bottom: 0.9rem;
+}
+.cloud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.cloud-state {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-quiet);
+}
+.cloud-state.is-connected { color: var(--ok); }
+.cloud-note {
+  margin: 0 0 0.65rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.cloud-form {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.cloud-form input {
+  flex: 1;
+  min-width: 180px;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 0.4rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink);
+}
+.cloud-form input:focus { border-color: var(--wine-bright); outline: none; }
+.cloud-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.cloud-email-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink);
+}
+.cloud-list { margin-top: 0.45rem; }
+.cloud-msg {
+  margin: 0.55rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--wine-bright);
+}
+
 /* Command Palette */
 .cmd-palette {
   position: fixed;

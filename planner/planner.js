@@ -543,6 +543,17 @@
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
   }
 
+  let cloudSyncTimer = null;
+  function scheduleCloudPush() {
+    if (!window.EXTRUDE_SYNC || !window.EXTRUDE_SYNC.enabled) return;
+    if (!window.EXTRUDE_SYNC.getSession()) return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(async () => {
+      const r = await window.EXTRUDE_SYNC.pushPlan(state.plan);
+      if (r.ok) saveStatusEl.textContent = `Synced ${fmtTime(Date.now())}`;
+    }, 1800);
+  }
+
   function saveLocal() {
     syncActiveFloorToRoot();
     state.plan.updatedAt = Date.now();
@@ -550,6 +561,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.plan));
       upsertProject(state.plan);
       saveStatusEl.textContent = `Saved ${fmtTime(state.plan.updatedAt)}`;
+      scheduleCloudPush();
     } catch {
       saveStatusEl.textContent = 'Storage full / unavailable';
     }
@@ -2013,9 +2025,97 @@
         acts.append(openB, delB); li.appendChild(acts); projectsList.appendChild(li);
       });
     }
+    renderCloudUI();
     projectsBackdrop.hidden = false; projectsModal.hidden = false;
   }
   function closeProjects() { projectsBackdrop.hidden = true; projectsModal.hidden = true; }
+
+  /* Cloud Sync UI Wiring (Supabase) */
+  const cloudStateEl = document.querySelector('[data-cloud-state]');
+  const cloudOutEl = document.querySelector('[data-cloud-signed-out]');
+  const cloudInEl = document.querySelector('[data-cloud-signed-in]');
+  const cloudUserEl = document.querySelector('[data-cloud-user-email]');
+  const cloudListEl = document.querySelector('[data-cloud-list]');
+  const cloudMsgEl = document.querySelector('[data-cloud-msg]');
+  const cloudForm = document.querySelector('[data-cloud-login-form]');
+  const cloudEmail = document.querySelector('[data-cloud-email]');
+
+  function setCloudMsg(text) {
+    if (!cloudMsgEl) return;
+    cloudMsgEl.textContent = text || '';
+    cloudMsgEl.hidden = !text;
+  }
+
+  async function renderCloudUI() {
+    if (!window.EXTRUDE_SYNC || !cloudStateEl) return;
+    const s = window.EXTRUDE_SYNC.getSession();
+    if (!s || !s.user) {
+      cloudStateEl.textContent = 'Local only';
+      cloudStateEl.classList.remove('is-connected');
+      cloudOutEl.hidden = false;
+      cloudInEl.hidden = true;
+      return;
+    }
+    cloudStateEl.textContent = 'Connected';
+    cloudStateEl.classList.add('is-connected');
+    cloudUserEl.textContent = s.user.email || 'Signed in';
+    cloudOutEl.hidden = true;
+    cloudInEl.hidden = false;
+    await refreshCloudList();
+  }
+
+  async function refreshCloudList() {
+    if (!window.EXTRUDE_SYNC || !cloudListEl) return;
+    cloudListEl.innerHTML = '<li class="panel-empty">Loading cloud plans…</li>';
+    const r = await window.EXTRUDE_SYNC.pullPlans();
+    if (!r.ok) {
+      cloudListEl.innerHTML = `<li class="panel-empty">${r.error || 'Could not load cloud plans.'}</li>`;
+      return;
+    }
+    if (!r.plans.length) {
+      cloudListEl.innerHTML = '<li class="panel-empty">No cloud plans yet. Click "Sync now" to upload the current plan.</li>';
+      return;
+    }
+    cloudListEl.innerHTML = '';
+    r.plans.forEach((row) => {
+      const li = document.createElement('li'); li.className = 'proj-row';
+      const ts = row.updated_at ? new Date(row.updated_at).toLocaleString() : '';
+      li.innerHTML = `<div class="proj-info"><strong>${row.title || 'Untitled'}</strong><span>Cloud · ${ts}</span></div>`;
+      const acts = document.createElement('div'); acts.className = 'proj-actions';
+      const openB = document.createElement('button'); openB.type = 'button'; openB.className = 'insp-btn'; openB.textContent = 'Open';
+      openB.addEventListener('click', () => {
+        state.plan = normalizePlan(clone(row.data));
+        state.selection = []; syncControlsFromPlan(); fitView(); commit(`Loaded cloud plan: ${row.title}`); closeProjects();
+      });
+      const delB = document.createElement('button'); delB.type = 'button'; delB.className = 'insp-btn insp-btn-danger'; delB.textContent = 'Del';
+      delB.addEventListener('click', async () => {
+        await window.EXTRUDE_SYNC.deleteCloudPlan(row.id);
+        refreshCloudList();
+      });
+      acts.append(openB, delB); li.appendChild(acts); cloudListEl.appendChild(li);
+    });
+  }
+
+  cloudForm && cloudForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setCloudMsg('Sending magic link…');
+    const r = await window.EXTRUDE_SYNC.signInWithMagicLink(cloudEmail.value);
+    setCloudMsg(r.ok ? 'Check your email inbox and click the magic link to finish signing in.' : (r.error || 'Could not send link.'));
+  });
+  document.querySelector('[data-cloud-push]')?.addEventListener('click', async () => {
+    setCloudMsg('Syncing current plan…');
+    const r = await window.EXTRUDE_SYNC.pushPlan(state.plan);
+    setCloudMsg(r.ok ? 'Current plan synced to Supabase.' : (r.error || 'Sync failed.'));
+    if (r.ok) refreshCloudList();
+  });
+  document.querySelector('[data-cloud-pull]')?.addEventListener('click', () => { setCloudMsg(''); refreshCloudList(); });
+  document.querySelector('[data-cloud-logout]')?.addEventListener('click', async () => {
+    await window.EXTRUDE_SYNC.signOut();
+    setCloudMsg('Signed out. Plans remain saved locally.');
+    renderCloudUI();
+  });
+  window.EXTRUDE_SYNC?.init().then(() => renderCloudUI());
+  window.EXTRUDE_SYNC?.onAuthChange(() => renderCloudUI());
 
   /* ------------------------------------------------------------------------
      14. Exports (Plan Sheet PNG with Title Block, Raw PNG, JSON Import/Export)
