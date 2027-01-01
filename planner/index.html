@@ -64,6 +64,7 @@
         <button type="button" role="menuitem" data-action="export-ifc">Export BIM IFC4 (.ifc)</button>
         <button type="button" role="menuitem" data-action="export-stl">Export 3D mesh (.stl w/ objects)</button>
         <button type="button" role="menuitem" data-action="export-openfoam">Export OpenFOAM case (.zip + STL)</button>
+        <button type="button" role="menuitem" data-action="export-csv">Export schedules CSV (rooms/doors/items)</button>
         <button type="button" role="menuitem" data-action="print-pdf">Print / Save as PDF</button>
         <button type="button" role="menuitem" data-action="export-png">Export current view PNG</button>
         <button type="button" role="menuitem" data-action="export-json">Export JSON project</button>
@@ -550,6 +551,37 @@
               </div>
             </div>
 
+            <div class="section-sep" data-cad-layers-panel>
+              <h2 class="panel-heading">CAD layers</h2>
+              <ul class="cad-layer-list" data-cad-layer-list></ul>
+            </div>
+
+            <div class="section-sep" data-cad-constraints-panel>
+              <h2 class="panel-heading">Parametric resize &amp; constraints</h2>
+              <p class="panel-note">Resize footprint while keeping doors/windows hosted and furniture intact.</p>
+              <div class="field-row">
+                <label class="field"><span>Width (mm)</span><input type="number" min="1500" max="40000" step="100" data-param-w placeholder="e.g. 9400"></label>
+                <label class="field"><span>Depth (mm)</span><input type="number" min="1500" max="40000" step="100" data-param-d placeholder="e.g. 5000"></label>
+              </div>
+              <div class="inline-actions" style="margin-top:0.45rem">
+                <button type="button" class="insp-btn" data-action="param-resize">Apply size</button>
+                <button type="button" class="insp-btn" data-action="relax-constraints">Relax locks</button>
+              </div>
+              <p class="panel-note" data-constraint-status style="margin-top:0.4rem">No constraint conflicts.</p>
+            </div>
+
+            <div class="section-sep" data-cad-revisions-panel>
+              <h2 class="panel-heading">Options, blocks &amp; export check</h2>
+              <div class="inline-actions">
+                <button type="button" class="insp-btn" data-action="save-revision">Save option</button>
+                <button type="button" class="insp-btn" data-action="save-block">Save block</button>
+                <button type="button" class="insp-btn" data-action="pre-export-check">Audit plan</button>
+              </div>
+              <ul class="cad-rev-list" data-cad-rev-list style="margin-top:0.45rem"></ul>
+              <ul class="cad-rev-list" data-cad-block-list style="margin-top:0.35rem"></ul>
+              <p class="panel-note" data-pre-export-msg hidden style="margin-top:0.4rem"></p>
+            </div>
+
             <div class="section-sep" data-underlay-panel>
               <h2 class="panel-heading">Tracing underlay</h2>
               <p class="panel-note">Import a PNG/JPG/WebP sketch behind the plan, then set scale from a known dimension.</p>
@@ -591,6 +623,25 @@
     </div>
 
     <!-- Slim Status Bar -->
+    <!-- Slim AutoCAD-Style Command Line & Natural-Language Automation Bar -->
+    <div class="cad-cli-bar" data-cad-cli-bar role="region" aria-label="CAD command line">
+      <div class="cad-cli-preview" data-cad-cli-preview hidden>
+        <span data-cad-cli-preview-text></span>
+        <div class="cad-cli-preview-btns">
+          <button type="button" class="btn-solid btn-xs" data-cad-cli-apply>Apply</button>
+          <button type="button" class="btn-outline btn-xs" data-cad-cli-cancel>Esc</button>
+        </div>
+      </div>
+      <div class="cad-cli-recipes" data-cad-cli-recipes hidden></div>
+      <form class="cad-cli-form" data-cad-cli-form>
+        <span class="cad-cli-prompt" data-cad-cli-prompt>CMD:</span>
+        <input id="cad-cli-input" class="cad-cli-input" data-cad-cli-input type="text" placeholder="WALL 4200 < 90  |  DOOR 900 north 600  |  make room 10m wide  |  HELP" autocomplete="off" spellcheck="false" aria-label="Type CAD command or natural language instruction">
+        <span class="cad-cli-out" data-cad-cli-out></span>
+        <button type="button" class="cad-cli-toggle" data-cad-cli-recipes-btn title="Automation recipes &amp; aliases">Recipes</button>
+        <button type="submit" class="cad-cli-run">Run</button>
+      </form>
+    </div>
+
     <footer class="statusbar">
       <div class="status-left">
         <span class="status-dot" aria-hidden="true"></span>
@@ -707,6 +758,9 @@
   <script src="sync.js"></script>
   <script src="weather.js?v=1"></script>
   <script src="cad-kernel.js"></script>
+  <script src="cad-constraints.js?v=1"></script>
+  <script src="cad-cli.js?v=1"></script>
+  <script src="cad-workspace-bridge.js?v=1"></script>
   <script src="structural.js?v=3"></script>
   <script src="cad-export.js?v=2"></script>
   <script src="lbm.js"></script>

@@ -738,6 +738,10 @@
     }
   }
 
+  const CON = window.EXTRUDE_CONSTRAINTS;
+  const layerVis = (id) => !CON || CON.getLayer(state.plan, id).visible;
+
+  let cadBridge = null;
   function refreshAll() {
     refreshTopology();
     refreshStructure();
@@ -745,6 +749,7 @@
     renderInspector();
     renderRoomsList();
     runAndRenderChecks();
+    if (cadBridge && cadBridge.onRefresh) cadBridge.onRefresh();
     emptyStateEl.hidden = state.plan.walls.length > 0 || state.plan.items.length > 0 || state.mode !== '2d';
   }
 
@@ -960,9 +965,9 @@
     // AutoCAD XREF Underlay behavior: hide furniture on S-* structural sheets so drawing stays razor clean!
     const structSheetActive = showOverlays && state.overlays.structure && !forceOpts.hideOverlays;
 
-    // Furniture symbols (rugs underneath)
+    // Furniture symbols (rugs underneath) — respects A-FURN / E-ELEC / P-PLMB layer visibility!
     if (!structSheetActive) {
-      const ordered = [...state.plan.items].filter((i) => !i.hidden).sort((a, z) => (a.type === 'rug' ? -1 : z.type === 'rug' ? 1 : 0));
+      const ordered = [...state.plan.items].filter((i) => !i.hidden && layerVis(CON ? CON.defaultLayerForItem(i) : 'A-FURN')).sort((a, z) => (a.type === 'rug' ? -1 : z.type === 'rug' ? 1 : 0));
       for (const it of ordered) {
         const p = w2s(it.x, it.y);
         const pw = it.w * sc, pd = it.d * sc;
@@ -989,24 +994,26 @@
     }
 
     // Walls (halftone ghosted at 22% on S-* structural sheets just like AutoCAD XREF!)
-    targetCtx.save();
-    if (structSheetActive) targetCtx.globalAlpha = 0.22;
-    for (const w of state.plan.walls) {
-      const a = w2s(w.x1, w.y1), bp = w2s(w.x2, w.y2);
-      const sel = !forceOpts.hideOverlays && (isSelected('wall', w.id) || state.highlightIds.has(w.id));
-      targetCtx.strokeStyle = sel ? '#bc7183' : (w.loadBearing ? (light ? '#1b1719' : '#f5f1ed') : (light ? '#3d363a' : '#d8d1cc'));
-      targetCtx.lineWidth = Math.max(4, (w.t || 160) * sc);
-      targetCtx.lineCap = 'square';
-      targetCtx.beginPath(); targetCtx.moveTo(a.sx, a.sy); targetCtx.lineTo(bp.sx, bp.sy); targetCtx.stroke();
-      if (w.loadBearing && !forceOpts.hideOverlays && !structSheetActive) {
-        targetCtx.strokeStyle = 'rgba(188,113,131,0.55)';
-        targetCtx.lineWidth = 1;
-        targetCtx.setLineDash([4, 4]);
+    if (layerVis('A-WALL')) {
+      targetCtx.save();
+      if (structSheetActive) targetCtx.globalAlpha = 0.22;
+      for (const w of state.plan.walls) {
+        const a = w2s(w.x1, w.y1), bp = w2s(w.x2, w.y2);
+        const sel = !forceOpts.hideOverlays && (isSelected('wall', w.id) || state.highlightIds.has(w.id));
+        targetCtx.strokeStyle = sel ? '#bc7183' : (w.loadBearing ? (light ? '#1b1719' : '#f5f1ed') : (light ? '#3d363a' : '#d8d1cc'));
+        targetCtx.lineWidth = Math.max(4, (w.t || 160) * sc);
+        targetCtx.lineCap = 'square';
         targetCtx.beginPath(); targetCtx.moveTo(a.sx, a.sy); targetCtx.lineTo(bp.sx, bp.sy); targetCtx.stroke();
-        targetCtx.setLineDash([]);
+        if (w.loadBearing && !forceOpts.hideOverlays && !structSheetActive) {
+          targetCtx.strokeStyle = 'rgba(188,113,131,0.55)';
+          targetCtx.lineWidth = 1;
+          targetCtx.setLineDash([4, 4]);
+          targetCtx.beginPath(); targetCtx.moveTo(a.sx, a.sy); targetCtx.lineTo(bp.sx, bp.sy); targetCtx.stroke();
+          targetCtx.setLineDash([]);
+        }
       }
+      targetCtx.restore();
     }
-    targetCtx.restore();
 
     // Openings (doors & windows)
     for (const op of state.plan.openings) {
@@ -3237,6 +3244,24 @@
       showToast('Could not fetch live weather');
     }
   });
+
+    // Boot CAD Workspace Command Line, Layers, Constraints & Public Plugin API
+  if (window.EXTRUDE_INIT_CAD_WORKSPACE) {
+    cadBridge = {
+      getPlan: () => state.plan,
+      getTopo: () => state.topo,
+      getBounds: () => getBounds(),
+      getSelection: () => state.selection,
+      setSelection: (s) => { state.selection = s; renderInspector(); },
+      setShowDims: (v) => { state.showDims = Boolean(v); dimsBtn.classList.toggle('is-on', state.showDims); },
+      fitView: () => fitView(),
+      commit: (msg) => commit(msg),
+      undo: () => undo(),
+      redo: () => redo(),
+      onRefresh: null
+    };
+    window.EXTRUDE_INIT_CAD_WORKSPACE(cadBridge);
+  }
 
   // Boot
   orthoBtn.classList.toggle('is-on', state.ortho);
