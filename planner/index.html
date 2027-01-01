@@ -62,7 +62,9 @@
         <button type="button" role="menuitem" data-action="export-sheet">Export plan sheet PNG (title block)</button>
         <button type="button" role="menuitem" data-action="export-svg">Export vector SVG plan</button>
         <button type="button" role="menuitem" data-action="export-dxf">Export CAD DXF (AutoCAD R12)</button>
-        <button type="button" role="menuitem" data-action="export-openfoam">Export OpenFOAM case (blockMeshDict)</button>
+        <button type="button" role="menuitem" data-action="export-ifc">Export BIM IFC4 (.ifc)</button>
+        <button type="button" role="menuitem" data-action="export-stl">Export 3D mesh (.stl w/ objects)</button>
+        <button type="button" role="menuitem" data-action="export-openfoam">Export OpenFOAM case (.zip + STL)</button>
         <button type="button" role="menuitem" data-action="print-pdf">Print / Save as PDF</button>
         <button type="button" role="menuitem" data-action="export-png">Export current view PNG</button>
         <button type="button" role="menuitem" data-action="export-json">Export JSON project</button>
@@ -614,6 +616,7 @@
 
   <script src="sync.js"></script>
   <script src="cad-kernel.js"></script>
+  <script src="cad-export.js"></script>
   <script src="lbm.js"></script>
   <script src="lbm3d-worker.js?v=2"></script>
   <script src="lbm3d.js?v=2"></script>

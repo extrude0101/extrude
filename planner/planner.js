@@ -2614,16 +2614,38 @@
   document.querySelector('[data-action="export-sheet"]').addEventListener('click', exportSheetPNG);
   document.querySelector('[data-action="export-svg"]').addEventListener('click', exportSVG);
   document.querySelector('[data-action="export-dxf"]').addEventListener('click', exportDXF);
-  document.querySelectorAll('[data-action="export-openfoam"]').forEach((b) => b.addEventListener('click', () => {
-    if (!window.EXTRUDE_CFD3D) return;
-    syncActiveFloorToRoot();
-    const txt = window.EXTRUDE_CFD3D.buildOpenFOAMCaseText(state.plan, getBounds(), state.cfd3d.uInMs, state.airflow.windDeg);
-    const blob = new Blob([txt], { type: 'text/plain' });
+  const slugTitle = () => (state.plan.title || 'extrude').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const triggerDownload = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.download = `${(state.plan.title || 'extrude').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-blockMeshDict`;
-    a.href = url; a.click();
+    a.download = filename; a.href = url; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  document.querySelector('[data-action="export-ifc"]')?.addEventListener('click', () => {
+    if (!window.EXTRUDE_CAD_EXPORT) return;
+    syncActiveFloorToRoot();
+    const ifc = window.EXTRUDE_CAD_EXPORT.buildIFC4(state.plan, state.topo);
+    triggerDownload(new Blob([ifc], { type: 'application/x-step' }), `${slugTitle()}.ifc`);
+    showToast('Exported BIM IFC4 (walls, openings, spaces & objects)');
+  });
+  document.querySelector('[data-action="export-stl"]')?.addEventListener('click', () => {
+    if (!window.EXTRUDE_CAD_EXPORT) return;
+    syncActiveFloorToRoot();
+    const r = window.EXTRUDE_CAD_EXPORT.buildRoomSTL(state.plan, getBounds());
+    triggerDownload(new Blob([r.stl], { type: 'model/stl' }), `${slugTitle()}-room-and-objects.stl`);
+    showToast(`Exported STL (${r.wallSolids} wall solids + ${r.itemSolids} objects)`);
+  });
+  document.querySelectorAll('[data-action="export-openfoam"]').forEach((b) => b.addEventListener('click', () => {
+    syncActiveFloorToRoot();
+    if (window.EXTRUDE_CAD_EXPORT) {
+      const z = window.EXTRUDE_CAD_EXPORT.buildOpenFOAMZip(state.plan, getBounds(), state.cfd3d.uInMs, state.airflow.windDeg);
+      triggerDownload(new Blob([z.zipBytes], { type: 'application/zip' }), `${slugTitle()}-openfoam-case.zip`);
+      showToast(`Exported OpenFOAM ZIP (${z.fileCount} files · ${z.itemSolids} house objects in STL)`);
+      return;
+    }
+    if (!window.EXTRUDE_CFD3D) return;
+    const txt = window.EXTRUDE_CFD3D.buildOpenFOAMCaseText(state.plan, getBounds(), state.cfd3d.uInMs, state.airflow.windDeg);
+    triggerDownload(new Blob([txt], { type: 'text/plain' }), `${slugTitle()}-blockMeshDict`);
     showToast('Exported OpenFOAM blockMeshDict');
   }));
   cfd3dToggle && cfd3dToggle.addEventListener('click', () => {

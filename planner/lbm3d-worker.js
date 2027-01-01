@@ -151,9 +151,25 @@ class ThermalLBMSolver3D {
           if (!this.solid[i]) {
             for (const it of plan.items || []) {
               if (it.hidden || ['rug', 'lamp', 'light-ceiling', 'light-pendant', 'light-sconce', 'light-strip'].includes(it.type)) continue;
-              if (wx >= it.x && wx <= it.x + it.w && wy >= it.y && wy <= it.y + it.d && wz <= (it.h || 500)) {
-                this.solid[i] = 1;
-                break;
+              const hMm = it.h || 500;
+              // Exact rotated OBB test in furniture local coordinates
+              const cx = it.x + it.w * 0.5, cy = it.y + it.d * 0.5;
+              const rad = -((it.rot || 0) * Math.PI) / 180;
+              const dx = wx - cx, dy = wy - cy;
+              const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+              const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+              if (Math.abs(lx) <= it.w * 0.5 && Math.abs(ly) <= it.d * 0.5) {
+                // Tables & desks allow air to pass underneath the tabletop!
+                const isTable = /table|desk|island-open|console/i.test(`${it.type || ''} ${it.name || ''}`);
+                if (isTable) {
+                  if (wz + dz * 0.48 >= hMm - 100 && wz - dz * 0.48 <= hMm) {
+                    this.solid[i] = 1;
+                    break;
+                  }
+                } else if (wz <= hMm) {
+                  this.solid[i] = 1;
+                  break;
+                }
               }
             }
           }
