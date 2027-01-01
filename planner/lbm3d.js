@@ -47,7 +47,11 @@
       this.inVx = new Float32Array(n);
       this.inVy = new Float32Array(n);
       this.inVz = new Float32Array(n);
-      this.tau = 0.78;
+      this.tau = 0.64; // Base BGK relaxation (stabilized dynamically by Smagorinsky LES)
+      this.lesCs = 0.16; // Smagorinsky constant for coarse-grid sub-grid eddy viscosity
+      this.lesEnabled = true;
+      this.avgTauEff = this.tau;
+      this.ceilingMm = 2700;
       this.uInLattice = 0.07;
       this.uInPhys = 1.5; // m/s user inlet breeze
       this.iterations = 0;
@@ -75,6 +79,7 @@
 
     configureFromPlan(plan, bounds, windDeg = 0, reverse = false, uInPhys = 1.5) {
       this.bounds = bounds;
+      this.ceilingMm = Number(plan.ceilingHeight) || 2700;
       this.uInPhys = Math.max(0.2, Math.min(8, Number(uInPhys) || 1.5));
       const { nx, ny, nz } = this;
       const chZ = Number(plan.ceilingHeight) || 2700;
@@ -194,10 +199,15 @@
       const { nx, ny, nz, solid, bc, inVx, inVy, inVz, ux, uy, uz, speed } = this;
       let f = this.f;
       let fNext = this.fNext;
-      const invTau = 1 / this.tau;
+      const tau0 = this.tau;
+      const csSq = this.lesCs * this.lesCs;
+      const lesOn = this.lesEnabled;
       const n = nx * ny * nz;
       let maxDelta = 0;
       let maxSpd = 0.001;
+      let tauSum = 0;
+      let fluidCount = 0;
+      const feqArr = new Float32Array(19);
 
       for (let s = 0; s < substeps; s++) {
         for (let i = 0; i < n; i++) {
@@ -235,10 +245,36 @@
           ux[i] = vx; uy[i] = vy; uz[i] = vz; speed[i] = spd;
           const uSq = vx * vx + vy * vy + vz * vz;
 
+          // Compute equilibrium & non-equilibrium momentum flux tensor for Smagorinsky LES
+          let sxx = 0, syy = 0, szz = 0, sxy = 0, sxz = 0, syz = 0;
           for (let k = 0; k < 19; k++) {
             const cu = EX[k] * vx + EY[k] * vy + EZ[k] * vz;
             const feq = W[k] * r * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * uSq);
-            const val = bc[i] === 1 ? feq : (f[base + k] + (feq - f[base + k]) * invTau);
+            feqArr[k] = feq;
+            if (lesOn && bc[i] === 0) {
+              const fneq = f[base + k] - feq;
+              const ex = EX[k], ey = EY[k], ez = EZ[k];
+              sxx += fneq * ex * ex;
+              syy += fneq * ey * ey;
+              szz += fneq * ez * ez;
+              sxy += fneq * ex * ey;
+              sxz += fneq * ex * ez;
+              syz += fneq * ey * ez;
+            }
+          }
+
+          let invTau = 1 / tau0;
+          if (lesOn && bc[i] === 0) {
+            const piMag = Math.sqrt(Math.max(0, sxx * sxx + syy * syy + szz * szz + 2 * (sxy * sxy + sxz * sxz + syz * syz)));
+            const tauEff = Math.min(1.65, Math.max(0.55, 0.5 * (tau0 + Math.sqrt(tau0 * tau0 + (18 * csSq * piMag) / Math.max(0.2, r)))));
+            invTau = 1 / tauEff;
+            if (s === substeps - 1) { tauSum += tauEff; fluidCount++; }
+          } else if (s === substeps - 1) {
+            tauSum += tau0; fluidCount++;
+          }
+
+          for (let k = 0; k < 19; k++) {
+            const val = bc[i] === 1 ? feqArr[k] : (f[base + k] + (feqArr[k] - f[base + k]) * invTau);
             f[base + k] = val > 0 ? val : 0;
           }
         }
@@ -272,6 +308,7 @@
       this.f = f; this.fNext = fNext;
       this.residual = maxDelta;
       this.maxSpeedLattice = maxSpd;
+      if (fluidCount > 0) this.avgTauEff = tauSum / fluidCount;
     }
 
     // Physical speed conversion helper (m/s)
@@ -290,6 +327,8 @@
         residual: this.residual,
         maxMs: this.toMetersPerSec(this.maxSpeedLattice),
         tau: this.tau,
+        tauEff: this.avgTauEff,
+        les: this.lesEnabled,
         reynolds: re
       };
     }

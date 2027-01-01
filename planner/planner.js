@@ -7,6 +7,7 @@
 
   const CAT = window.EXTRUDE_CATALOG;
   const CHK = window.EXTRUDE_CHECKS;
+  const CAD = window.EXTRUDE_CAD;
 
   const STORAGE_KEY = 'extrude.plan.v1';
   const PROJECTS_KEY = 'extrude.projects.v1';
@@ -439,6 +440,8 @@
     overlays: { airflow: false, loads: false, compass: false },
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
     cfd3d: { active: false, slice: 0.48, uInMs: 1.5 },
+    osnap: null,
+    topo: null,
     showFloorGhost: true,
     stack3d: true,
     eveningMood: false,
@@ -532,6 +535,10 @@
   const cfd3dReEl = document.querySelector('[data-cfd3d-re]');
   const cfd3dResEl = document.querySelector('[data-cfd3d-res]');
   const cfd3dTauEl = document.querySelector('[data-cfd3d-tau]');
+  const cfd3dAchEl = document.querySelector('[data-cfd3d-ach]');
+  const cfd3dLpsEl = document.querySelector('[data-cfd3d-lps]');
+  const cadTopoStatsEl = document.querySelector('[data-cad-topo-stats]');
+  const syncAutoRoomsBtn = document.querySelector('[data-action="sync-auto-rooms"]');
   const inspectorContent = document.querySelector('[data-inspector-content]');
   const catStrip = document.querySelector('[data-category-strip]');
   const catSearch = document.querySelector('[data-catalog-search]');
@@ -662,7 +669,28 @@
     if (stackBtn) stackBtn.hidden = (state.plan.floors || []).length <= 1;
   }
 
+  function refreshTopology() {
+    if (!CAD) return;
+    const topo = CAD.extractTopology(state.plan.walls, state.plan.openings, state.plan.ceilingHeight || 2700);
+    state.topo = topo;
+    if (!cadTopoStatsEl) return;
+    const corners = topo.joints.filter((j) => j.kind === 'corner').length;
+    const tj = topo.joints.filter((j) => j.kind === 't').length;
+    const xj = topo.joints.filter((j) => j.kind === 'x').length;
+    const volStr = currentUnit() === 'ft' || currentUnit() === 'ftin'
+      ? `${(topo.totalVolumeM3 * 35.3147).toFixed(0)} ft³`
+      : `${topo.totalVolumeM3.toFixed(1)} m³`;
+    cadTopoStatsEl.innerHTML =
+      `<span>Auto rooms: <strong>${topo.rooms.length}</strong></span>` +
+      `<span>Net area: <strong>${fmtArea(topo.totalAreaSqm)}</strong></span>` +
+      `<span>Volume: <strong>${volStr}</strong></span>` +
+      `<span>Avg WWR: <strong>${topo.avgWwrPct.toFixed(0)}%</strong></span>` +
+      `<span>L/T/X joins: <strong>${corners}/${tj}/${xj}</strong></span>` +
+      `<span>Edges: <strong>${topo.edges.length}</strong></span>`;
+  }
+
   function refreshAll() {
+    refreshTopology();
     updateStats();
     renderInspector();
     renderRoomsList();
@@ -718,6 +746,10 @@
   }
 
   function getConstrainedWallEnd(start, cursor) {
+    if (CAD && state.snap) {
+      const os = CAD.findOsnap(cursor.x, cursor.y, state.plan.walls, 220, start);
+      if (os) return { x: os.x, y: os.y, snappedEnd: true, osnap: os };
+    }
     const endSnap = snapToEndpoint(cursor.x, cursor.y, 180);
     if (endSnap.snappedEnd) return endSnap;
     const sx = endSnap.x, sy = endSnap.y;
@@ -1031,13 +1063,27 @@
       }
     }
 
-    // Wall join dots & active drawing rubberband
+    // Wall join dots, CAD OSNAP glyphs & active drawing rubberband
     if (!forceOpts.hideOverlays && state.tool === 'wall') {
-      for (const w of state.plan.walls) {
-        for (const [ex, ey] of [[w.x1, w.y1], [w.x2, w.y2]]) {
-          const p = w2s(ex, ey);
-          targetCtx.fillStyle = '#bc7183';
-          targetCtx.fillRect(p.sx - 2.5, p.sy - 2.5, 5, 5);
+      if (state.topo && state.topo.joints) {
+        for (const j of state.topo.joints) {
+          const p = w2s(j.x, j.y);
+          if (j.kind === 't' || j.kind === 'x') {
+            targetCtx.strokeStyle = '#7ea882';
+            targetCtx.lineWidth = 1.2;
+            targetCtx.strokeRect(p.sx - 4, p.sy - 4, 8, 8);
+          } else {
+            targetCtx.fillStyle = '#bc7183';
+            targetCtx.fillRect(p.sx - 2.5, p.sy - 2.5, 5, 5);
+          }
+        }
+      } else {
+        for (const w of state.plan.walls) {
+          for (const [ex, ey] of [[w.x1, w.y1], [w.x2, w.y2]]) {
+            const p = w2s(ex, ey);
+            targetCtx.fillStyle = '#bc7183';
+            targetCtx.fillRect(p.sx - 2.5, p.sy - 2.5, 5, 5);
+          }
         }
       }
       if (state.wallStart) {
@@ -1052,6 +1098,10 @@
         const len = Math.hypot(end.x - state.wallStart.x, end.y - state.wallStart.y);
         const ang = Math.round((Math.atan2(end.y - state.wallStart.y, end.x - state.wallStart.x) * 180) / Math.PI);
         drawBadgeOn(targetCtx, (a.sx + ep.sx) / 2, (a.sy + ep.sy) / 2 - 14, `${fmtMm(len)} · ${ang}°`, '#bc7183', light);
+        if (CAD && end.osnap) CAD.drawOsnapMarker(targetCtx, ep.sx, ep.sy, end.osnap, light);
+      } else if (CAD && state.osnap) {
+        const sp = w2s(state.osnap.x, state.osnap.y);
+        CAD.drawOsnapMarker(targetCtx, sp.sx, sp.sy, state.osnap, light);
       }
     }
 
@@ -1375,7 +1425,15 @@
         cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
         cfd3dReEl.textContent = String(st.reynolds);
         cfd3dResEl.textContent = st.residual.toFixed(4);
-        cfd3dTauEl.textContent = st.tau.toFixed(2);
+        cfd3dTauEl.textContent = (st.tauEff || st.tau).toFixed(2);
+        if (CAD && cfd3dAchEl && cfd3dLpsEl) {
+          const vol = state.topo && state.topo.totalVolumeM3 > 5 ? state.topo.totalVolumeM3 : 0;
+          const vm = CAD.computeVentilationMetrics(s3, vol, state.plan);
+          if (vm) {
+            cfd3dAchEl.textContent = vm.ach.toFixed(1);
+            cfd3dLpsEl.textContent = `${Math.round(vm.flowLps)} L/s`;
+          }
+        }
       }
     }
     if (state.mode === 'walk') {
@@ -1867,19 +1925,6 @@
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
 
     if (state.mode === '3d') { state.drag = { type: 'orbit', x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; return; }
-    if (state.mode === '3d' && state.cfd3d.active && window.EXTRUDE_CFD3D) {
-      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
-      s3.step(1);
-      if ((lbmStatFrame++ % 6) === 0 && cfd3dGridEl) {
-        const st = s3.getStats();
-        cfd3dGridEl.textContent = st.grid;
-        cfd3dIterEl.textContent = String(st.iterations);
-        cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
-        cfd3dReEl.textContent = String(st.reynolds);
-        cfd3dResEl.textContent = st.residual.toFixed(4);
-        cfd3dTauEl.textContent = st.tau.toFixed(2);
-      }
-    }
     if (state.mode === 'walk') { state.drag = { type: 'walk-look', x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; return; }
 
     const wPt = screenToWorld(sx, sy);
@@ -1998,7 +2043,13 @@
     const rect = canvas.getBoundingClientRect();
     const wPt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
     state.cursor = wPt;
-    statCursor.textContent = `${fmtMm(snapVal(wPt.x))}, ${fmtMm(snapVal(wPt.y))}`;
+    if (state.mode === '2d' && state.tool === 'wall' && CAD && state.snap) {
+      state.osnap = CAD.findOsnap(wPt.x, wPt.y, state.plan.walls, 220, state.wallStart);
+    } else {
+      state.osnap = null;
+    }
+    const dispPt = state.osnap ? state.osnap : { x: snapVal(wPt.x), y: snapVal(wPt.y) };
+    statCursor.textContent = `${fmtMm(dispPt.x)}, ${fmtMm(dispPt.y)}${state.osnap ? ` · ${state.osnap.label}` : ''}`;
 
     if (!state.drag) return;
     if (state.drag.type === 'orbit') {
@@ -2037,17 +2088,54 @@
 
   wallLenForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const len = Number(wallLenInput.value);
-    if (!state.wallStart || !len || len < 150) return;
-    const end = getConstrainedWallEnd(state.wallStart, state.cursor);
-    let ang = Math.atan2(end.y - state.wallStart.y, end.x - state.wallStart.x);
-    if (end.x === state.wallStart.x && end.y === state.wallStart.y) ang = 0;
-    const nx = Math.round(state.wallStart.x + Math.cos(ang) * len);
-    const ny = Math.round(state.wallStart.y + Math.sin(ang) * len);
+    if (!state.wallStart) return;
+    const raw = wallLenInput.value.trim();
+    const parsed = CAD ? CAD.parseCadInput(raw, currentUnit()) : { kind: 'len', len: Number(raw) };
+    if (!parsed) { showToast('Use length (3200), polar (3200<45), or relative (@3200,0)'); return; }
+    let nx = state.wallStart.x, ny = state.wallStart.y, lenMm = 0;
+    if (parsed.kind === 'rel') {
+      nx = Math.round(state.wallStart.x + parsed.dx);
+      ny = Math.round(state.wallStart.y + parsed.dy);
+      lenMm = Math.hypot(parsed.dx, parsed.dy);
+    } else if (parsed.kind === 'polar') {
+      const rad = (parsed.deg * Math.PI) / 180;
+      nx = Math.round(state.wallStart.x + Math.cos(rad) * parsed.len);
+      ny = Math.round(state.wallStart.y + Math.sin(rad) * parsed.len);
+      lenMm = parsed.len;
+    } else {
+      lenMm = parsed.len;
+      const end = getConstrainedWallEnd(state.wallStart, state.cursor);
+      let ang = Math.atan2(end.y - state.wallStart.y, end.x - state.wallStart.x);
+      if (end.x === state.wallStart.x && end.y === state.wallStart.y) ang = 0;
+      nx = Math.round(state.wallStart.x + Math.cos(ang) * lenMm);
+      ny = Math.round(state.wallStart.y + Math.sin(ang) * lenMm);
+    }
+    if (lenMm < 150) { showToast('Wall must be at least 150 mm'); return; }
     state.plan.walls.push({ id: uid('w'), x1: state.wallStart.x, y1: state.wallStart.y, x2: nx, y2: ny, t: 160, isExterior: false });
     state.wallStart = { x: nx, y: ny };
     wallLenInput.value = '';
-    commit(`Wall ${fmtMm(len)} added`);
+    commit(`Wall ${fmtMm(lenMm)} added`);
+  });
+
+  syncAutoRoomsBtn && syncAutoRoomsBtn.addEventListener('click', () => {
+    if (!CAD) return;
+    const topo = CAD.extractTopology(state.plan.walls, state.plan.openings, state.plan.ceilingHeight || 2700);
+    if (!topo.rooms.length) { showToast('No closed room loops found — close wall corners first'); return; }
+    const oldRooms = state.plan.rooms || [];
+    state.plan.rooms = topo.rooms.map((ar, idx) => {
+      const match = oldRooms.find((rm) => CAD.pointInPolygon(rm.x + rm.w / 2, rm.y + rm.h / 2, ar.poly));
+      return {
+        id: match ? match.id : uid('rm'),
+        name: match ? match.name : `Room ${idx + 1}`,
+        type: match ? match.type : 'Living',
+        x: Math.round(ar.bbox.x),
+        y: Math.round(ar.bbox.y),
+        w: Math.round(ar.bbox.w),
+        h: Math.round(ar.bbox.h),
+        wwrPct: Math.round(ar.wwrPct)
+      };
+    });
+    commit(`Synced ${topo.rooms.length} room${topo.rooms.length === 1 ? '' : 's'} from wall topology`);
   });
 
   /* ------------------------------------------------------------------------

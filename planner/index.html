@@ -167,10 +167,10 @@
           <button type="button" class="floor-opt-btn" data-action="toggle-stack-3d" aria-pressed="true" title="Stack all floors in 3D Orbit" data-stack-btn>Stack 3D</button>
         </div>
 
-        <!-- Exact Wall Length Input Bar (shown while drawing a wall) -->
+        <!-- Exact Wall Length / CAD Vector Input Bar (shown while drawing a wall) -->
         <form class="wall-length-bar" data-wall-length-form hidden>
-          <label for="wall-length-input">Length (mm)</label>
-          <input id="wall-length-input" type="number" min="150" max="30000" step="10" placeholder="3200">
+          <label for="wall-length-input">CAD Input</label>
+          <input id="wall-length-input" type="text" placeholder="3200 | 3200<45 | @3200,0" autocomplete="off" spellcheck="false">
           <button type="submit">Apply</button>
           <button type="button" data-action="cancel-wall">Esc</button>
         </form>
@@ -188,10 +188,10 @@
         <!-- 3D CFD Controls & Telemetry (shown when 3D CFD active in 3D Orbit) -->
         <div class="airflow-panel" data-cfd3d-panel hidden role="region" aria-label="3D CFD solver controls">
           <div class="af-head">
-            <span>3D CFD (D3Q19 LBM)</span>
+            <span>3D CFD (D3Q19 LES)</span>
             <span>Real NS</span>
           </div>
-          <p class="af-note">Coarse 3D incompressible Navier–Stokes volume solver respecting sill, door, ceiling &amp; furniture heights. Export OpenFOAM for certified fine-mesh CFD.</p>
+          <p class="af-note">Coarse 3D incompressible Navier–Stokes + Smagorinsky LES sub-grid viscosity respecting sill, door, ceiling &amp; furniture heights. Export OpenFOAM for certified fine-mesh CFD.</p>
           <div class="af-row">
             <label for="cfd3d-slice">Slice Z</label>
             <input id="cfd3d-slice" type="range" min="0.1" max="0.9" step="0.05" value="0.48" data-cfd3d-slice>
@@ -206,7 +206,9 @@
             <span>Max: <strong data-cfd3d-ms>0.0 m/s</strong></span>
             <span>Re: <strong data-cfd3d-re>—</strong></span>
             <span>Δu: <strong data-cfd3d-res>—</strong></span>
-            <span>τ: <strong data-cfd3d-tau>0.78</strong></span>
+            <span>τ<sub>eff</sub>: <strong data-cfd3d-tau>0.64</strong></span>
+            <span>ACH: <strong data-cfd3d-ach>—</strong></span>
+            <span>Flow: <strong data-cfd3d-lps>—</strong></span>
           </div>
           <div class="af-row">
             <button type="button" data-cfd3d-reset style="flex:1">Reset</button>
@@ -437,6 +439,15 @@
               </div>
             </div>
 
+            <div class="section-sep" data-cad-topo-panel>
+              <h2 class="panel-heading">CAD topology (auto)</h2>
+              <p class="panel-note">Planar half-edge room extraction from wall junctions. Automatically calculates net area, volume &amp; Window-to-Wall Ratio.</p>
+              <div class="cad-topo-stats" data-cad-topo-stats></div>
+              <div class="inline-actions" style="margin-top:0.55rem">
+                <button type="button" class="insp-btn" data-action="sync-auto-rooms">Sync rooms from walls</button>
+              </div>
+            </div>
+
             <div class="section-sep" data-underlay-panel>
               <h2 class="panel-heading">Tracing underlay</h2>
               <p class="panel-note">Import a PNG/JPG/WebP sketch behind the plan, then set scale from a known dimension.</p>
@@ -592,6 +603,7 @@
   </div>
 
   <script src="sync.js"></script>
+  <script src="cad-kernel.js"></script>
   <script src="lbm.js"></script>
   <script src="lbm3d.js"></script>
   <script src="vent-optimizer.js"></script>
