@@ -485,7 +485,8 @@ button, input, select { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .cam-presets button:hover, .overlay-bar button:hover { color: var(--ink); }
-.overlay-bar button[aria-pressed="true"] { background: var(--wine); color: var(--ink); }
+.overlay-bar button[aria-pressed="true"],
+.cam-presets button[aria-pressed="true"] { background: var(--wine); color: var(--ink); }
 
 .present-exit {
   position: fixed;

@@ -187,9 +187,10 @@
       }
     });
 
-    // 3. Ensure wet rooms (Bathroom / Kitchen) have an exhaust fan point
+    // 3. Ensure enclosed wet rooms (Bathroom / Toilet / WC / Utility) have an exhaust fan point
+    //    (avoid placing an exhaust fan in the center of main Living areas, which short-circuits cross-flow!)
     (proposed.rooms || []).forEach((rm) => {
-      const isWet = /bath|toilet|wc|kitchen|utility/i.test(`${rm.name} ${rm.type}`);
+      const isWet = /bath|toilet|wc|utility/i.test(`${rm.name} ${rm.type}`);
       if (!isWet) return;
       const hasVent = (proposed.ventPoints || []).some((v) => v.x >= rm.x && v.x <= rm.x + rm.w && v.y >= rm.y && v.y <= rm.y + rm.h);
       if (!hasVent) {

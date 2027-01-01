@@ -438,6 +438,7 @@
     showDims: true,
     overlays: { airflow: false, loads: false, compass: false },
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
+    cfd3d: { active: false, slice: 0.48, uInMs: 1.5 },
     showFloorGhost: true,
     stack3d: true,
     eveningMood: false,
@@ -521,6 +522,16 @@
   const afPropList = document.querySelector('[data-af-prop-list]');
   const afApplyBtn = document.querySelector('[data-af-apply]');
   const afDiscardBtn = document.querySelector('[data-af-discard]');
+  const cfd3dToggle = document.querySelector('[data-overlay-3d="cfd"]');
+  const cfd3dPanel = document.querySelector('[data-cfd3d-panel]');
+  const cfd3dSlice = document.querySelector('[data-cfd3d-slice]');
+  const cfd3dSpeed = document.querySelector('[data-cfd3d-speed]');
+  const cfd3dGridEl = document.querySelector('[data-cfd3d-grid]');
+  const cfd3dIterEl = document.querySelector('[data-cfd3d-iter]');
+  const cfd3dMsEl = document.querySelector('[data-cfd3d-ms]');
+  const cfd3dReEl = document.querySelector('[data-cfd3d-re]');
+  const cfd3dResEl = document.querySelector('[data-cfd3d-res]');
+  const cfd3dTauEl = document.querySelector('[data-cfd3d-tau]');
   const inspectorContent = document.querySelector('[data-inspector-content]');
   const catStrip = document.querySelector('[data-category-strip]');
   const catSearch = document.querySelector('[data-catalog-search]');
@@ -1246,6 +1257,12 @@
         ctx.beginPath(); ctx.arc(cp.sx, cp.sy, rad, 0, Math.PI * 2); ctx.fill();
       }
     });
+
+    // Live 3D D3Q19 Lattice-Boltzmann CFD velocity vectors
+    if (state.cfd3d.active && window.EXTRUDE_CFD3D) {
+      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, b, state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
+      s3.drawIn3D(ctx, proj, state.plan.ceilingHeight || 2700, state.cfd3d.slice);
+    }
   }
 
   function renderWalk() {
@@ -1348,6 +1365,19 @@
         state.airflow.phase += dt * state.airflow.speed;
       }
     }
+    if (state.mode === '3d' && state.cfd3d.active && window.EXTRUDE_CFD3D) {
+      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
+      s3.step(1);
+      if ((lbmStatFrame++ % 6) === 0 && cfd3dGridEl) {
+        const st = s3.getStats();
+        cfd3dGridEl.textContent = st.grid;
+        cfd3dIterEl.textContent = String(st.iterations);
+        cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
+        cfd3dReEl.textContent = String(st.reynolds);
+        cfd3dResEl.textContent = st.residual.toFixed(4);
+        cfd3dTauEl.textContent = st.tau.toFixed(2);
+      }
+    }
     if (state.mode === 'walk') {
       const speed = 42, fx = Math.sin(state.walk.yaw), fy = -Math.cos(state.walk.yaw);
       const rx = Math.cos(state.walk.yaw), ry = Math.sin(state.walk.yaw);
@@ -1388,6 +1418,7 @@
     camPresetsEl.hidden = mode === '2d';
     overlayBarEl.hidden = mode !== '2d';
     if (airflowPanel) airflowPanel.hidden = mode !== '2d' || !state.overlays.airflow;
+    if (cfd3dPanel) cfd3dPanel.hidden = mode !== '3d' || !state.cfd3d.active;
     walkControls.hidden = mode !== 'walk';
     hintEl.hidden = mode === 'walk';
     emptyStateEl.hidden = state.plan.walls.length > 0 || state.plan.items.length > 0 || mode !== '2d';
@@ -1836,6 +1867,19 @@
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
 
     if (state.mode === '3d') { state.drag = { type: 'orbit', x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; return; }
+    if (state.mode === '3d' && state.cfd3d.active && window.EXTRUDE_CFD3D) {
+      const s3 = window.EXTRUDE_CFD3D.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
+      s3.step(1);
+      if ((lbmStatFrame++ % 6) === 0 && cfd3dGridEl) {
+        const st = s3.getStats();
+        cfd3dGridEl.textContent = st.grid;
+        cfd3dIterEl.textContent = String(st.iterations);
+        cfd3dMsEl.textContent = `${st.maxMs.toFixed(2)} m/s`;
+        cfd3dReEl.textContent = String(st.reynolds);
+        cfd3dResEl.textContent = st.residual.toFixed(4);
+        cfd3dTauEl.textContent = st.tau.toFixed(2);
+      }
+    }
     if (state.mode === 'walk') { state.drag = { type: 'walk-look', x: e.clientX, y: e.clientY }; canvas.style.cursor = 'grabbing'; return; }
 
     const wPt = screenToWorld(sx, sy);
@@ -2462,6 +2506,34 @@
   document.querySelector('[data-action="export-sheet"]').addEventListener('click', exportSheetPNG);
   document.querySelector('[data-action="export-svg"]').addEventListener('click', exportSVG);
   document.querySelector('[data-action="export-dxf"]').addEventListener('click', exportDXF);
+  document.querySelectorAll('[data-action="export-openfoam"]').forEach((b) => b.addEventListener('click', () => {
+    if (!window.EXTRUDE_CFD3D) return;
+    syncActiveFloorToRoot();
+    const txt = window.EXTRUDE_CFD3D.buildOpenFOAMCaseText(state.plan, getBounds(), state.cfd3d.uInMs, state.airflow.windDeg);
+    const blob = new Blob([txt], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = `${(state.plan.title || 'extrude').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-blockMeshDict`;
+    a.href = url; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Exported OpenFOAM blockMeshDict');
+  }));
+  cfd3dToggle && cfd3dToggle.addEventListener('click', () => {
+    state.cfd3d.active = !state.cfd3d.active;
+    cfd3dToggle.setAttribute('aria-pressed', String(state.cfd3d.active));
+    cfd3dToggle.classList.toggle('is-active', state.cfd3d.active);
+    if (cfd3dPanel) cfd3dPanel.hidden = !state.cfd3d.active || state.mode !== '3d';
+    if (state.cfd3d.active) showToast('3D D3Q19 CFD solver running');
+  });
+  cfd3dSlice && cfd3dSlice.addEventListener('input', () => { state.cfd3d.slice = Number(cfd3dSlice.value) || 0.48; });
+  cfd3dSpeed && cfd3dSpeed.addEventListener('input', () => {
+    state.cfd3d.uInMs = Number(cfd3dSpeed.value) || 1.5;
+    window.EXTRUDE_CFD3D?.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs);
+  });
+  document.querySelector('[data-cfd3d-reset]')?.addEventListener('click', () => {
+    window.EXTRUDE_CFD3D?.reset();
+    showToast('3D CFD solver reset');
+  });
   document.querySelector('[data-action="print-pdf"]').addEventListener('click', printPDF);
   document.querySelector('[data-action="export-png"]').addEventListener('click', exportPNG);
   document.querySelector('[data-action="export-json"]').addEventListener('click', exportJSON);
