@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="planner.css">
+  <link rel="stylesheet" href="planner.css?v=5">
 </head>
 <body>
   <div class="app-shell" data-app-shell>
@@ -273,9 +273,11 @@
             <button type="button" data-wind-deg="270">W</button>
             <button type="button" data-wind-deg="315">NW</button>
           </div>
-          <button type="button" class="af-optimize-btn" data-action="optimize-vent">Optimize ventilation</button>
+          <button type="button" class="af-optimize-btn" data-action="optimize-vent">Optimize ventilation (3 options)</button>
           <div class="af-proposal" data-af-proposal hidden>
+            <div class="af-pareto-tabs" data-af-pareto-tabs role="tablist" aria-label="Ventilation optimization trade-offs"></div>
             <div class="af-prop-score" data-af-prop-score></div>
+            <div class="af-pareto-meta" data-af-pareto-meta></div>
             <ul class="af-prop-list" data-af-prop-list></ul>
             <div class="af-prop-actions">
               <button type="button" class="btn-solid btn-xs" data-af-apply>Apply</button>

@@ -2913,23 +2913,47 @@
       showToast(`Prevailing wind: ${btn.textContent}`);
     });
   });
+  const afParetoTabs = document.querySelector('[data-af-pareto-tabs]');
+  const afParetoMeta = document.querySelector('[data-af-pareto-meta]');
+  function renderParetoOption(opt, windLabel) {
+    if (!opt || !afPropBox) return;
+    state.airflow.proposal = opt;
+    const bPct = opt.before ? `${opt.before.activePct}%` : '—';
+    const aPct = opt.after ? `${opt.after.activePct}%` : '—';
+    const sign = opt.deltaPct >= 0 ? `+${opt.deltaPct}%` : `${opt.deltaPct}%`;
+    afPropScore.textContent = `${opt.title} (${windLabel}): ${bPct} → ${aPct} (${sign})`;
+    if (afParetoMeta) {
+      afParetoMeta.textContent = `WWR ${opt.wwrPct}% · Cuts ${opt.structuralCuts} · Load-bearing ${opt.loadBearingCuts}`;
+    }
+    afPropList.innerHTML = opt.actions.length
+      ? opt.actions.map((a) => `<li>${a}</li>`).join('')
+      : `<li>${opt.tagline}. Current layout already meets constraints.</li>`;
+    afApplyBtn.hidden = opt.actions.length === 0;
+  }
+
   afOptBtn && afOptBtn.addEventListener('click', () => {
     if (!window.EXTRUDE_VENT_OPTIMIZER) return;
     if (!state.overlays.airflow) toggleOverlay('airflow');
-    const prop = window.EXTRUDE_VENT_OPTIMIZER.propose(state.plan, getBounds(), state.airflow.windDeg);
-    state.airflow.proposal = prop;
+    const res = window.EXTRUDE_VENT_OPTIMIZER.generateParetoOptions(state.plan, getBounds(), state.airflow.windDeg);
+    state.airflow.pareto = res;
     if (afPropBox) {
       afPropBox.hidden = false;
-      const bPct = prop.before ? `${prop.before.activePct}%` : '—';
-      const aPct = prop.after ? `${prop.after.activePct}%` : '—';
-      const sign = prop.deltaPct >= 0 ? `+${prop.deltaPct}%` : `${prop.deltaPct}%`;
-      afPropScore.textContent = prop.actions.length
-        ? `Flow coverage (${prop.windLabel} wind): ${bPct} → ${aPct} (${sign})`
-        : `Already balanced for ${prop.windLabel} wind (${aPct} active)`;
-      afPropList.innerHTML = prop.actions.length
-        ? prop.actions.map((a) => `<li>${a}</li>`).join('')
-        : '<li>Try a different wind direction or add a partition wall.</li>';
-      afApplyBtn.hidden = prop.actions.length === 0;
+      if (afParetoTabs) {
+        afParetoTabs.innerHTML = '';
+        res.options.forEach((opt, idx) => {
+          const tb = document.createElement('button');
+          tb.type = 'button';
+          tb.className = `af-pareto-tab${idx === 0 ? ' is-active' : ''}`;
+          tb.textContent = opt.key === 'max-breeze' ? 'Breeze' : opt.key === 'balanced' ? 'Balanced' : 'Min Cuts';
+          tb.title = `${opt.title} — ${opt.tagline}`;
+          tb.addEventListener('click', () => {
+            afParetoTabs.querySelectorAll('.af-pareto-tab').forEach((x) => x.classList.toggle('is-active', x === tb));
+            renderParetoOption(opt, res.windLabel);
+          });
+          afParetoTabs.appendChild(tb);
+        });
+      }
+      renderParetoOption(res.options[0], res.windLabel);
     }
   });
   afApplyBtn && afApplyBtn.addEventListener('click', () => {

@@ -855,6 +855,31 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 0.6rem;
   color: var(--ok);
 }
+.af-pareto-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.22rem; }
+.af-pareto-tab {
+  padding: 0.26rem 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.af-pareto-tab.is-active {
+  border-color: var(--wine-bright);
+  background: rgba(163, 85, 106, 0.2);
+  color: var(--ink);
+}
+.af-pareto-meta {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  color: var(--ink-soft);
+}
 .af-prop-list {
   margin: 0;
   padding-left: 1rem;
