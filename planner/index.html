@@ -60,6 +60,7 @@
       <!-- Export Dropdown -->
       <div class="export-menu" data-export-menu role="menu" hidden>
         <button type="button" role="menuitem" data-action="export-sheet">Export plan sheet PNG (title block)</button>
+        <button type="button" role="menuitem" data-action="export-struct-sheet">Export structural sheet PNG (S-101/S-102)</button>
         <button type="button" role="menuitem" data-action="export-svg">Export vector SVG plan</button>
         <button type="button" role="menuitem" data-action="export-dxf">Export CAD DXF (AutoCAD R12)</button>
         <button type="button" role="menuitem" data-action="export-ifc">Export BIM IFC4 (.ifc)</button>
@@ -345,6 +346,11 @@
             <span>Dead zones</span>
             <button type="button" data-af-deadzones aria-pressed="true">Show</button>
           </div>
+          <div class="af-row af-wx-row">
+            <input type="text" placeholder="City (live wind)" data-wx-city aria-label="City for live wind data">
+            <button type="button" data-action="fetch-weather">Sync</button>
+          </div>
+          <p class="af-wx-status" data-wx-status hidden></p>
           <div class="af-wind-row" data-af-wind-row role="group" aria-label="Prevailing wind direction">
             <button type="button" data-wind-deg="0" class="is-active">N</button>
             <button type="button" data-wind-deg="45">NE</button>
@@ -699,8 +705,9 @@
   </div>
 
   <script src="sync.js"></script>
+  <script src="weather.js?v=1"></script>
   <script src="cad-kernel.js"></script>
-  <script src="structural.js?v=2"></script>
+  <script src="structural.js?v=3"></script>
   <script src="cad-export.js?v=2"></script>
   <script src="lbm.js"></script>
   <script src="lbm3d-worker.js?v=2"></script>

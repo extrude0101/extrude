@@ -368,11 +368,41 @@
       }
     }
 
+    // 6b. Multi-floor vertical column continuity check (detects floating/offset upper-floor supports!)
+    const floatingColumns = [];
+    if (Array.isArray(plan.floors) && plan.floors.length > 1) {
+      const groundCols = columns;
+      for (let fIdx = 1; fIdx < plan.floors.length; fIdx++) {
+        const uf = plan.floors[fIdx];
+        if (!uf || !Array.isArray(uf.walls)) continue;
+        const uPts = [];
+        for (const w of uf.walls) uPts.push([w.x1, w.y1], [w.x2, w.y2]);
+        const uniqueUpper = [];
+        for (const [ux, uy] of uPts) {
+          if (!uniqueUpper.some((p) => dist(p[0], p[1], ux, uy) < 240)) uniqueUpper.push([ux, uy]);
+        }
+        for (const [ux, uy] of uniqueUpper) {
+          const supported = groundCols.some((c) => dist(c.x, c.y, ux, uy) <= 380);
+          if (!supported) {
+            floatingColumns.push({ floorIdx: fIdx, floorName: uf.name || `Floor ${fIdx}`, x: ux, y: uy });
+          }
+        }
+      }
+    }
+
     // 7. Honest Structural Collapse Red-Flag Checks
     const warnings = [];
     const maxSpanM = beams.reduce((m, b) => Math.max(m, b.spanM), 0);
     const longBeams = beams.filter((b) => b.spanM > 5.0);
     const overloadedCols = columns.filter((c) => !c.ok);
+
+    if (floatingColumns.length > 0) {
+      warnings.push({
+        level: 'critical',
+        title: `${floatingColumns.length} floating upper-floor support(s)`,
+        detail: `Upper floor wall corner(s) do not align over a Ground column — requires transfer beam or aligned column stack (major seismic risk).`
+      });
+    }
 
     if (overlapCount > 0) {
       warnings.push({
@@ -414,7 +444,7 @@
     const maxUtilPct = columns.reduce((m, c) => Math.max(m, c.utilizationPct), 0);
 
     return {
-      gridX, gridY, columns, beams, footings, warnings,
+      gridX, gridY, columns, beams, footings, floatingColumns, warnings,
       summary: {
         storeys: totalStoreys,
         footprintM2: fpAreaM2,
@@ -425,9 +455,10 @@
         maxSpanM,
         maxUtilPct,
         overlapCount,
+        floatingCount: floatingColumns.length,
         colCount: columns.length,
         beamCount: beams.length,
-        status: overlapCount > 0 || overloadedCols.length > 0 ? 'critical' : 'concept'
+        status: overlapCount > 0 || overloadedCols.length > 0 || floatingColumns.length > 0 ? 'critical' : 'concept'
       },
       assumptions: { codeKey, matKey, gradeKey, sbcKpa, seismicZone, slabThickMm, maxSpanMm },
       notForConstruction: true
@@ -578,6 +609,21 @@
           ctx.fillText(tag, p.sx, by + th * 0.5 + 0.5);
           break;
         }
+      }
+    }
+
+    // 5. Floating upper-floor support alert diamonds (multi-floor vertical continuity check!)
+    if (Array.isArray(struct.floatingColumns) && struct.floatingColumns.length) {
+      for (const fc of struct.floatingColumns) {
+        const p = w2s(fc.x, fc.y);
+        ctx.fillStyle = 'rgba(224,82,94,0.28)';
+        ctx.strokeStyle = '#ff6b78';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(p.sx, p.sy - 9); ctx.lineTo(p.sx + 9, p.sy);
+        ctx.lineTo(p.sx, p.sy + 9); ctx.lineTo(p.sx - 9, p.sy);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
       }
     }
     ctx.restore();

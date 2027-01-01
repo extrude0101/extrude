@@ -2457,6 +2457,100 @@
     showToast('Exported vector SVG plan');
   }
 
+  function exportStructuralSheetPNG() {
+    if (!STRUCT) return;
+    syncActiveFloorToRoot();
+    refreshTopology();
+    refreshStructure();
+    const struct = state.struct;
+    if (!struct || !struct.columns.length) { showToast('No walls found to frame'); return; }
+    const mode = state.structOpts.sheetMode || 'framing';
+    const sheetCode = mode === 'foundation' ? 'S-102' : 'S-101';
+    const sheetTitle = mode === 'foundation' ? 'FOUNDATION PLAN' : 'FRAMING PLAN';
+
+    const W = 1600, H = 1060;
+    const off = document.createElement('canvas'); off.width = W; off.height = H;
+    const octx = off.getContext('2d');
+    // Clean light architectural drafting paper
+    octx.fillStyle = '#f8f5f0'; octx.fillRect(0, 0, W, H);
+    octx.strokeStyle = '#262124'; octx.lineWidth = 2; octx.strokeRect(24, 24, W - 48, H - 48);
+    octx.strokeStyle = '#b9b0a8'; octx.lineWidth = 0.8; octx.strokeRect(32, 32, W - 64, H - 64);
+
+    // Draw structural sheet in left main frame (1160px wide)
+    const b = getBounds();
+    const drawW = 1130, drawH = 880;
+    const sc = Math.min((drawW - 180) / Math.max(1000, b.w), (drawH - 180) / Math.max(1000, b.h));
+    const cx0 = 40 + drawW * 0.5, cy0 = 44 + drawH * 0.5;
+    const w2s = (x, y) => ({ sx: cx0 + (x - b.cx) * sc, sy: cy0 + (y - b.cy) * sc });
+
+    // Halftone ghosted architectural walls
+    octx.save(); octx.globalAlpha = 0.24;
+    for (const w of state.plan.walls || []) {
+      const a = w2s(w.x1, w.y1), bp = w2s(w.x2, w.y2);
+      octx.strokeStyle = '#1b1719'; octx.lineWidth = Math.max(3, (w.t || 160) * sc); octx.lineCap = 'square';
+      octx.beginPath(); octx.moveTo(a.sx, a.sy); octx.lineTo(bp.sx, bp.sy); octx.stroke();
+    }
+    octx.restore();
+    STRUCT.drawStructural2D(octx, w2s, sc, struct, true, mode);
+
+    // Right sidebar: Column & Footing Schedule + Title Block
+    const rx = 1192;
+    octx.strokeStyle = '#262124'; octx.lineWidth = 1.4;
+    octx.beginPath(); octx.moveTo(rx, 32); octx.lineTo(rx, H - 32); octx.stroke();
+
+    // Permanent red engineering disclaimer stamp
+    octx.fillStyle = '#fbe8ea'; octx.strokeStyle = '#b42336'; octx.lineWidth = 1.6;
+    octx.fillRect(rx + 18, 48, W - rx - 66, 86);
+    octx.strokeRect(rx + 18, 48, W - rx - 66, 86);
+    octx.fillStyle = '#8d1929'; octx.font = '700 13px "IBM Plex Mono", monospace';
+    octx.fillText('CONCEPT DRAFT', rx + 30, 74);
+    octx.fillText('NOT FOR CONSTRUCTION', rx + 30, 94);
+    octx.font = '500 10px "IBM Plex Mono", monospace'; octx.fillStyle = '#5c232a';
+    octx.fillText('Requires soil test, 3D FEA & PE stamp', rx + 30, 116);
+
+    // Column & Footing Schedule Table
+    octx.fillStyle = '#262124'; octx.font = '600 11px "IBM Plex Mono", monospace';
+    octx.fillText('COLUMN & FOOTING SCHEDULE', rx + 18, 162);
+    octx.font = '600 9.5px "IBM Plex Mono", monospace'; octx.fillStyle = '#5c524d';
+    octx.fillText('MARK  GRID  SIZE     Pu(kN)  FDN', rx + 18, 184);
+    octx.strokeStyle = '#b9b0a8'; octx.lineWidth = 0.8;
+    octx.beginPath(); octx.moveTo(rx + 18, 190); octx.lineTo(W - 48, 190); octx.stroke();
+    octx.font = '500 9.5px "IBM Plex Mono", monospace';
+    struct.columns.slice(0, 26).forEach((c, idx) => {
+      const f = struct.footings[idx];
+      const y = 208 + idx * 20;
+      octx.fillStyle = (c.ok && !(f && f.overlap)) ? '#262124' : '#9c1c2c';
+      const row = `${c.mark.padEnd(5)} ${c.gridRef.padEnd(5)} ${`${c.bMm}×${c.dMm}`.padEnd(8)} ${String(Math.round(c.factoredKN)).padEnd(7)} ${f ? `${f.sideM.toFixed(1)}m${f.overlap ? '!' : ''}` : '—'}`;
+      octx.fillText(row, rx + 18, y);
+    });
+
+    // Bottom Title Block
+    const ty = H - 208;
+    octx.strokeStyle = '#262124'; octx.lineWidth = 1.4;
+    octx.beginPath(); octx.moveTo(rx, ty); octx.lineTo(W - 32, ty); octx.stroke();
+    octx.fillStyle = '#262124'; octx.font = '700 20px "Inter", sans-serif';
+    octx.fillText(`EXTRUDE  ${sheetCode}`, rx + 18, ty + 34);
+    octx.font = '600 12px "IBM Plex Mono", monospace'; octx.fillStyle = '#8d465a';
+    octx.fillText(sheetTitle, rx + 18, ty + 54);
+    octx.font = '500 10px "IBM Plex Mono", monospace'; octx.fillStyle = '#3d363a';
+    const s = struct.summary;
+    octx.fillText(`PROJECT: ${state.plan.title || 'Untitled'}`, rx + 18, ty + 82);
+    octx.fillText(`STOREYS: G+${Math.max(0, s.storeys - 1)}  |  CODE: ${state.structOpts.code}`, rx + 18, ty + 100);
+    octx.fillText(`MASS: ${Math.round(s.totalMassTonnes)} t  |  Pu: ${Math.round(s.totalFactoredKN)} kN`, rx + 18, ty + 118);
+    octx.fillText(`SBC ASSUMED: ${state.structOpts.sbcKpa} kN/m²  |  ZONE ${state.structOpts.seismicZone}`, rx + 18, ty + 136);
+    octx.fillText(`DATE: ${new Date().toISOString().slice(0, 10)}`, rx + 18, ty + 154);
+
+    // Bottom left sheet caption
+    octx.fillStyle = '#262124'; octx.font = '600 12px "IBM Plex Mono", monospace';
+    octx.fillText(`${sheetCode} · ${sheetTitle} — G+${Math.max(0, s.storeys - 1)} · ${struct.columns.length} COLS / ${struct.beams.length} BEAMS`, 44, H - 48);
+
+    const a = document.createElement('a');
+    a.download = `${(state.plan.title || 'extrude').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${sheetCode.toLowerCase()}.png`;
+    a.href = off.toDataURL('image/png');
+    a.click();
+    showToast(`Exported ${sheetCode} ${sheetTitle} PNG`);
+  }
+
   function exportDXF() {
     syncActiveFloorToRoot();
     const out = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
@@ -2571,7 +2665,18 @@
   }
 
   function toggleOverlay(name) {
-    state.overlays[name] = !state.overlays[name];
+    const next = !state.overlays[name];
+    // AutoCAD discipline exclusivity: keep Airflow and Structure panels clean (never overlap!)
+    if (next && (name === 'airflow' || name === 'structure')) {
+      const other = name === 'airflow' ? 'structure' : 'airflow';
+      if (state.overlays[other]) {
+        state.overlays[other] = false;
+        document.querySelector(`[data-overlay="${other}"]`)?.setAttribute('aria-pressed', 'false');
+        if (other === 'airflow' && airflowPanel) airflowPanel.hidden = true;
+        if (other === 'structure' && structPanel) structPanel.hidden = true;
+      }
+    }
+    state.overlays[name] = next;
     const btn = document.querySelector(`[data-overlay="${name}"]`);
     btn && btn.setAttribute('aria-pressed', String(state.overlays[name]));
     if (name === 'airflow' && airflowPanel) {
@@ -2701,6 +2806,7 @@
   exportBtn.addEventListener('click', (e) => { e.stopPropagation(); const open = exportMenu.hidden; exportMenu.hidden = !open; exportBtn.setAttribute('aria-expanded', String(open)); });
   document.addEventListener('click', () => { if (!exportMenu.hidden) { exportMenu.hidden = true; exportBtn.setAttribute('aria-expanded', 'false'); } });
   document.querySelector('[data-action="export-sheet"]').addEventListener('click', exportSheetPNG);
+  document.querySelector('[data-action="export-struct-sheet"]')?.addEventListener('click', exportStructuralSheetPNG);
   document.querySelector('[data-action="export-svg"]').addEventListener('click', exportSVG);
   document.querySelector('[data-action="export-dxf"]').addEventListener('click', exportDXF);
   const slugTitle = () => (state.plan.title || 'extrude').toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -3077,6 +3183,30 @@
       state.structOpts.sheetMode = btn.getAttribute('data-st-sheet') || 'framing';
       document.querySelectorAll('[data-st-sheet]').forEach((x) => x.classList.toggle('is-active', x === btn));
     });
+  });
+
+  // Live Site Weather Connector (Open-Meteo, free, no API key)
+  const wxCityInput = document.querySelector('[data-wx-city]');
+  const wxStatusEl = document.querySelector('[data-wx-status]');
+  document.querySelector('[data-action="fetch-weather"]')?.addEventListener('click', async () => {
+    if (!window.EXTRUDE_WEATHER || !wxCityInput) return;
+    const city = wxCityInput.value.trim();
+    if (!city) { showToast('Enter a city name (e.g. Mumbai, London, Tokyo)'); return; }
+    if (wxStatusEl) { wxStatusEl.hidden = false; wxStatusEl.textContent = 'Fetching live wind…'; }
+    try {
+      const wx = await window.EXTRUDE_WEATHER.fetchCityWeather(city);
+      state.airflow.windDeg = wx.windDegSnapped;
+      state.cfd3d.uInMs = wx.windMs;
+      if (cfd3dSpeed) cfd3dSpeed.value = String(wx.windMs.toFixed(1));
+      document.querySelectorAll('[data-wind-deg]').forEach((b) => b.classList.toggle('is-active', Number(b.getAttribute('data-wind-deg')) === wx.windDegSnapped));
+      window.EXTRUDE_FLOW_ADAPTER?.reset?.();
+      window.EXTRUDE_CFD3D?.ensure(state.plan, getBounds(), state.airflow.windDeg, state.airflow.reverse, state.cfd3d.uInMs, state.cfd3d.deltaTC, wx.tempC);
+      if (wxStatusEl) wxStatusEl.textContent = `${wx.city}${wx.country ? ', ' + wx.country : ''} · ${wx.tempC.toFixed(1)}°C · ${wx.windMs.toFixed(1)} m/s ${wx.windCompass}`;
+      showToast(`Live wind synced: ${wx.windMs.toFixed(1)} m/s ${wx.windCompass} (${wx.city})`);
+    } catch (err) {
+      if (wxStatusEl) wxStatusEl.textContent = err.message || 'Weather unavailable offline';
+      showToast('Could not fetch live weather');
+    }
   });
 
   // Boot

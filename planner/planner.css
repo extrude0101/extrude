@@ -965,6 +965,23 @@ button, input, select { font: inherit; color: inherit; }
 .struct-key i { display: inline-block; width: 7px; height: 7px; }
 
 .af-prop-actions { display: flex; gap: 0.4rem; }
+.af-wx-row { gap: 0.3rem; }
+.af-wx-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  padding: 0.24rem 0.4rem;
+}
+.af-wx-status {
+  margin: -0.15rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  color: #a8cce8;
+}
 .af-prop-actions button { flex: 1; }
 .af-dot {
   display: inline-block;
