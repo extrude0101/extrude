@@ -439,7 +439,7 @@
     ortho: true,
     showDims: true,
     overlays: { structure: false, airflow: false, loads: false, compass: false },
-    structOpts: { storeys: 2, code: 'IS456', wallMaterial: 'brick', concreteGrade: 'M25', sbcKpa: 150, seismicZone: 'III', maxSpanMm: 4500 },
+    structOpts: { storeys: 2, code: 'IS456', wallMaterial: 'brick', concreteGrade: 'M25', sbcKpa: 150, seismicZone: 'III', maxSpanMm: 4500, sheetMode: 'framing' },
     struct: null,
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
     cfd3d: { active: false, slice: 0.48, uInMs: 1.5, deltaTC: 6, colorMode: 'speed' },
@@ -922,12 +922,6 @@
       }
     }
 
-    // AutoCAD Structural Framing Overlay (S-GRID / S-FNDN / S-BEAM / S-COLS)
-    if (showOverlays && state.overlays.structure && STRUCT && state.struct) {
-      STRUCT.drawStructural2D(targetCtx, w2s, sc, state.struct, light);
-      drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 36, `CONCEPT STRUCTURE (G+${Math.max(0, state.structOpts.storeys - 1)} · ${state.structOpts.code}) · NOT FOR CONSTRUCTION`, '#e5a95a', light);
-    }
-
     // Load awareness heatmap overlay (furniture weight only)
     if (showOverlays && state.overlays.loads && state.checksResult) {
       for (const cell of state.checksResult.loadCells) {
@@ -960,33 +954,40 @@
       }
     }
 
+    // AutoCAD XREF Underlay behavior: hide furniture on S-* structural sheets so drawing stays razor clean!
+    const structSheetActive = showOverlays && state.overlays.structure && !forceOpts.hideOverlays;
+
     // Furniture symbols (rugs underneath)
-    const ordered = [...state.plan.items].filter((i) => !i.hidden).sort((a, z) => (a.type === 'rug' ? -1 : z.type === 'rug' ? 1 : 0));
-    for (const it of ordered) {
-      const p = w2s(it.x, it.y);
-      const pw = it.w * sc, pd = it.d * sc;
-      const sel = !forceOpts.hideOverlays && (isSelected('item', it.id) || state.highlightIds.has(it.id));
+    if (!structSheetActive) {
+      const ordered = [...state.plan.items].filter((i) => !i.hidden).sort((a, z) => (a.type === 'rug' ? -1 : z.type === 'rug' ? 1 : 0));
+      for (const it of ordered) {
+        const p = w2s(it.x, it.y);
+        const pw = it.w * sc, pd = it.d * sc;
+        const sel = !forceOpts.hideOverlays && (isSelected('item', it.id) || state.highlightIds.has(it.id));
 
-      targetCtx.save();
-      targetCtx.translate(p.sx + pw / 2, p.sy + pd / 2);
-      targetCtx.rotate(((it.rot || 0) * Math.PI) / 180);
-      if (it.mirror) targetCtx.scale(-1, 1);
+        targetCtx.save();
+        targetCtx.translate(p.sx + pw / 2, p.sy + pd / 2);
+        targetCtx.rotate(((it.rot || 0) * Math.PI) / 180);
+        if (it.mirror) targetCtx.scale(-1, 1);
 
-      CAT.drawSymbol2D(targetCtx, it, pw, pd, light ? 'light' : 'dark');
+        CAT.drawSymbol2D(targetCtx, it, pw, pd, light ? 'light' : 'dark');
 
-      if (sel) {
-        targetCtx.strokeStyle = '#bc7183';
-        targetCtx.lineWidth = 2;
-        targetCtx.strokeRect(-pw / 2 - 2, -pd / 2 - 2, pw + 4, pd + 4);
+        if (sel) {
+          targetCtx.strokeStyle = '#bc7183';
+          targetCtx.lineWidth = 2;
+          targetCtx.strokeRect(-pw / 2 - 2, -pd / 2 - 2, pw + 4, pd + 4);
+        }
+        if (it.locked && !forceOpts.hideOverlays) {
+          targetCtx.fillStyle = '#bc7183';
+          targetCtx.fillRect(pw / 2 - 5, -pd / 2 + 2, 3, 3);
+        }
+        targetCtx.restore();
       }
-      if (it.locked && !forceOpts.hideOverlays) {
-        targetCtx.fillStyle = '#bc7183';
-        targetCtx.fillRect(pw / 2 - 5, -pd / 2 + 2, 3, 3);
-      }
-      targetCtx.restore();
     }
 
-    // Walls
+    // Walls (halftone ghosted at 22% on S-* structural sheets just like AutoCAD XREF!)
+    targetCtx.save();
+    if (structSheetActive) targetCtx.globalAlpha = 0.22;
     for (const w of state.plan.walls) {
       const a = w2s(w.x1, w.y1), bp = w2s(w.x2, w.y2);
       const sel = !forceOpts.hideOverlays && (isSelected('wall', w.id) || state.highlightIds.has(w.id));
@@ -994,7 +995,7 @@
       targetCtx.lineWidth = Math.max(4, (w.t || 160) * sc);
       targetCtx.lineCap = 'square';
       targetCtx.beginPath(); targetCtx.moveTo(a.sx, a.sy); targetCtx.lineTo(bp.sx, bp.sy); targetCtx.stroke();
-      if (w.loadBearing && !forceOpts.hideOverlays) {
+      if (w.loadBearing && !forceOpts.hideOverlays && !structSheetActive) {
         targetCtx.strokeStyle = 'rgba(188,113,131,0.55)';
         targetCtx.lineWidth = 1;
         targetCtx.setLineDash([4, 4]);
@@ -1002,6 +1003,7 @@
         targetCtx.setLineDash([]);
       }
     }
+    targetCtx.restore();
 
     // Openings (doors & windows)
     for (const op of state.plan.openings) {
@@ -1156,6 +1158,14 @@
         const sp = w2s(state.osnap.x, state.osnap.y);
         CAD.drawOsnapMarker(targetCtx, sp.sx, sp.sy, state.osnap, light);
       }
+    }
+
+    // Draw crisp AutoCAD Structural Sheet ON TOP of ghosted architectural underlay!
+    if (structSheetActive && STRUCT && state.struct) {
+      const mode = state.structOpts.sheetMode || 'framing';
+      STRUCT.drawStructural2D(targetCtx, w2s, sc, state.struct, light, mode);
+      const sheetLbl = mode === 'foundation' ? 'S-102 FOUNDATION PLAN' : 'S-101 FRAMING PLAN';
+      drawBadgeOn(targetCtx, w2s(b.cx, b.minY).sx, w2s(b.cx, b.maxY).sy + 36, `${sheetLbl} (G+${Math.max(0, state.structOpts.storeys - 1)} · ${state.structOpts.code}) · NOT FOR CONSTRUCTION`, '#e5a95a', light);
     }
 
     // Outer dimension lines
@@ -3062,6 +3072,12 @@
   bindStructOpt(stGradeEl, 'concreteGrade');
   bindStructOpt(stSbcEl, 'sbcKpa', true);
   bindStructOpt(stSeismicEl, 'seismicZone');
+  document.querySelectorAll('[data-st-sheet]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.structOpts.sheetMode = btn.getAttribute('data-st-sheet') || 'framing';
+      document.querySelectorAll('[data-st-sheet]').forEach((x) => x.classList.toggle('is-active', x === btn));
+    });
+  });
 
   // Boot
   orthoBtn.classList.toggle('is-on', state.ortho);

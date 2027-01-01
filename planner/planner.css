@@ -952,6 +952,17 @@ button, input, select { font: inherit; color: inherit; }
 }
 .struct-sched th { color: var(--ink-soft); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
 .struct-sched tr.is-over td { color: #ff9ca3; }
+.struct-sheet-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
+.struct-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  color: var(--ink-soft);
+}
+.struct-key span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.struct-key i { display: inline-block; width: 7px; height: 7px; }
 
 .af-prop-actions { display: flex; gap: 0.4rem; }
 .af-prop-actions button { flex: 1; }

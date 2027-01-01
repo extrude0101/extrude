@@ -434,9 +434,14 @@
     };
   }
 
-  // Draw authentic AutoCAD-style S-GRID, S-FNDN, S-BEAM, S-COLS layers on 2D canvas
-  function drawStructural2D(ctx, w2s, sc, struct, light = false) {
+  // Draw authentic AutoCAD-style discipline sheets:
+  //   sheetMode = 'framing'    (S-101: S-GRID + S-BEAM + S-COLS only — zero footing clutter)
+  //   sheetMode = 'foundation' (S-102: S-GRID + S-FNDN + S-COLS anchors only — zero beam clutter)
+  function drawStructural2D(ctx, w2s, sc, struct, light = false, sheetMode = 'framing') {
     if (!struct || !struct.columns.length) return;
+    const showBeams = sheetMode === 'framing' || sheetMode === 'both';
+    const showFootings = sheetMode === 'foundation' || sheetMode === 'both';
+
     const minX = Math.min(...struct.gridX.map((g) => g.x));
     const maxX = Math.max(...struct.gridX.map((g) => g.x));
     const minY = Math.min(...struct.gridY.map((g) => g.y));
@@ -446,16 +451,16 @@
 
     ctx.save();
     // 1. S-GRID dashed axes + bubble markers (A, B, C... / 1, 2, 3...)
-    ctx.strokeStyle = light ? 'rgba(65,98,128,0.42)' : 'rgba(130,174,210,0.34)';
+    ctx.strokeStyle = light ? 'rgba(65,98,128,0.34)' : 'rgba(130,174,210,0.28)';
     ctx.lineWidth = 0.85;
     ctx.setLineDash([7, 4, 1.5, 4]);
     for (const g of struct.gridX) {
       const p = w2s(g.x, minY);
-      ctx.beginPath(); ctx.moveTo(p.sx, pMin.sy - pad); ctx.lineTo(p.sx, pMax.sy + pad * 0.55); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.sx, pMin.sy - pad); ctx.lineTo(p.sx, pMax.sy + pad * 0.45); ctx.stroke();
     }
     for (const g of struct.gridY) {
       const p = w2s(minX, g.y);
-      ctx.beginPath(); ctx.moveTo(pMin.sx - pad, p.sy); ctx.lineTo(pMax.sx + pad * 0.55, p.sy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pMin.sx - pad, p.sy); ctx.lineTo(pMax.sx + pad * 0.45, p.sy); ctx.stroke();
     }
     ctx.setLineDash([]);
     ctx.font = '600 9px "IBM Plex Mono", monospace';
@@ -479,67 +484,101 @@
       ctx.fillText(g.label, pMin.sx - pad - 10, p.sy + 0.5);
     }
 
-    // 2. S-FNDN isolated footing dashed footprints (red if overlapping!)
-    for (const f of struct.footings) {
-      const half = f.sideMm * 0.5;
-      const tl = w2s(f.x - half, f.y - half);
-      const sz = f.sideMm * sc;
-      ctx.strokeStyle = f.overlap ? '#e06c75' : (light ? 'rgba(138,110,64,0.58)' : 'rgba(232,202,138,0.45)');
-      ctx.fillStyle = f.overlap ? 'rgba(224,108,117,0.12)' : 'rgba(232,202,138,0.04)';
-      ctx.lineWidth = f.overlap ? 1.5 : 0.95;
-      ctx.setLineDash([4, 3]);
-      ctx.fillRect(tl.sx, tl.sy, sz, sz);
-      ctx.strokeRect(tl.sx, tl.sy, sz, sz);
-      ctx.setLineDash([]);
-    }
-
-    // 3. S-BEAM continuous primary beams
-    for (const b of struct.beams) {
-      const p1 = w2s(b.x1, b.y1), p2 = w2s(b.x2, b.y2);
-      const long = b.spanM > 5.0;
-      ctx.strokeStyle = long ? 'rgba(235,190,104,0.9)' : 'rgba(130,174,210,0.72)';
-      ctx.lineWidth = Math.max(2.5, b.bMm * sc);
-      ctx.setLineDash([8, 3]);
-      ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
-      ctx.setLineDash([]);
-      if (b.spanMm * sc > 78) {
-        const mx = (p1.sx + p2.sx) * 0.5, my = (p1.sy + p2.sy) * 0.5;
-        ctx.fillStyle = light ? '#f4f0ec' : '#141315';
-        const lbl = `${b.mark} ${b.bMm}×${b.dMm}`;
-        const tw = ctx.measureText(lbl).width + 6;
-        ctx.fillRect(mx - tw / 2, my - 6.5, tw, 13);
-        ctx.fillStyle = long ? '#f2cf7e' : '#a8cce8';
-        ctx.font = '500 7.5px "IBM Plex Mono", monospace';
-        ctx.fillText(lbl, mx, my + 0.5);
+    // 2. S-FNDN isolated footing pads (S-102 Foundation sheet only!)
+    if (showFootings) {
+      for (const f of struct.footings) {
+        const half = f.sideMm * 0.5;
+        const tl = w2s(f.x - half, f.y - half);
+        const sz = f.sideMm * sc;
+        ctx.strokeStyle = f.overlap ? '#e06c75' : (light ? 'rgba(138,110,64,0.72)' : 'rgba(232,202,138,0.68)');
+        ctx.fillStyle = f.overlap ? 'rgba(224,108,117,0.14)' : 'rgba(232,202,138,0.06)';
+        ctx.lineWidth = f.overlap ? 1.8 : 1.1;
+        ctx.setLineDash([5, 3]);
+        ctx.fillRect(tl.sx, tl.sy, sz, sz);
+        ctx.strokeRect(tl.sx, tl.sy, sz, sz);
+        ctx.setLineDash([]);
+        if (sz > 38) {
+          ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+          const lbl = `${f.mark} ${f.sideM.toFixed(1)}m`;
+          const tw = ctx.measureText(lbl).width + 6;
+          ctx.fillStyle = light ? 'rgba(248,244,240,0.92)' : 'rgba(20,19,21,0.9)';
+          ctx.fillRect(tl.sx + sz / 2 - tw / 2, tl.sy + sz - 14, tw, 11);
+          ctx.fillStyle = f.overlap ? '#ff9ca3' : '#e8ca8a';
+          ctx.fillText(lbl, tl.sx + sz / 2, tl.sy + sz - 8.5);
+        }
       }
     }
 
-    // 4. S-COLS solid hatched RCC columns with kN axial demand badges
+    // 3. S-BEAM continuous primary beams (S-101 Framing sheet only!)
+    if (showBeams) {
+      for (const b of struct.beams) {
+        const p1 = w2s(b.x1, b.y1), p2 = w2s(b.x2, b.y2);
+        const long = b.spanM > 5.0;
+        const bw = Math.max(4, b.bMm * sc);
+        ctx.strokeStyle = long ? '#e5a95a' : '#6ca2cc';
+        ctx.lineWidth = bw;
+        ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+
+        // Crisp dark inner centerline like AutoCAD double-line beam drafting
+        ctx.strokeStyle = light ? '#f4f0ec' : '#141315';
+        ctx.lineWidth = Math.max(1, bw - 3.2);
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+
+        if (b.spanMm * sc > 88) {
+          const mx = (p1.sx + p2.sx) * 0.5, my = (p1.sy + p2.sy) * 0.5;
+          const horiz = Math.abs(p2.sx - p1.sx) >= Math.abs(p2.sy - p1.sy);
+          const lx = horiz ? mx : mx + 16;
+          const ly = horiz ? my - 11 : my;
+          ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+          const lbl = `${b.mark} ${b.bMm}×${b.dMm}`;
+          const tw = ctx.measureText(lbl).width + 6;
+          ctx.fillStyle = light ? 'rgba(248,244,240,0.94)' : 'rgba(20,19,21,0.94)';
+          ctx.fillRect(lx - tw / 2, ly - 6, tw, 12);
+          ctx.fillStyle = long ? '#f2cf7e' : '#a8cce8';
+          ctx.fillText(lbl, lx, ly + 0.5);
+        }
+      }
+    }
+
+    // 4. S-COLS solid hatched RCC pillars (compact non-colliding badges!)
+    const drawnLabelBoxes = [];
+    const overlapsBox = (x, y, w, h) => drawnLabelBoxes.some((b) => !(x + w < b.x || x > b.x + b.w || y + h < b.y || y > b.y + b.h));
     for (const c of struct.columns) {
       const p = w2s(c.x, c.y);
-      const pw = Math.max(10, c.bMm * sc);
-      const pd = Math.max(10, c.dMm * sc);
+      const pw = Math.max(11, c.bMm * sc);
+      const pd = Math.max(11, c.dMm * sc);
       ctx.fillStyle = c.ok ? '#a3556a' : '#d6525e';
       ctx.strokeStyle = light ? '#1a1719' : '#f2ece9';
       ctx.lineWidth = 1.4;
       ctx.fillRect(p.sx - pw / 2, p.sy - pd / 2, pw, pd);
       ctx.strokeRect(p.sx - pw / 2, p.sy - pd / 2, pw, pd);
-      // Cross-hatch X mark inside RCC column
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.48)';
       ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.moveTo(p.sx - pw / 2, p.sy - pd / 2); ctx.lineTo(p.sx + pw / 2, p.sy + pd / 2);
       ctx.moveTo(p.sx + pw / 2, p.sy - pd / 2); ctx.lineTo(p.sx - pw / 2, p.sy + pd / 2);
       ctx.stroke();
 
-      // Label C1 + axial demand kN
-      const tag = `${c.mark} · ${Math.round(c.factoredKN)}kN`;
+      // Compact mark badge (C1) — add kN only if space permits without overlapping neighbors
       ctx.font = '600 7.5px "IBM Plex Mono", monospace';
-      const tw = ctx.measureText(tag).width + 6;
-      ctx.fillStyle = light ? '#262124' : '#211e20';
-      ctx.fillRect(p.sx - tw / 2, p.sy + pd / 2 + 2, tw, 12);
-      ctx.fillStyle = c.ok ? '#eee8e5' : '#ff9ca3';
-      ctx.fillText(tag, p.sx, p.sy + pd / 2 + 8);
+      const fullTag = showBeams ? `${c.mark} · ${Math.round(c.factoredKN)}kN` : c.mark;
+      const shortTag = c.mark;
+      const candidates = [fullTag, shortTag];
+      for (const tag of candidates) {
+        const tw = ctx.measureText(tag).width + 6;
+        const th = 12;
+        const bx = p.sx - tw / 2;
+        const by = p.sy - pd / 2 - th - 3;
+        if (!overlapsBox(bx, by, tw, th)) {
+          drawnLabelBoxes.push({ x: bx, y: by, w: tw, h: th });
+          ctx.fillStyle = light ? '#262124' : '#211e20';
+          ctx.fillRect(bx, by, tw, th);
+          ctx.fillStyle = c.ok ? '#eee8e5' : '#ff9ca3';
+          ctx.fillText(tag, p.sx, by + th * 0.5 + 0.5);
+          break;
+        }
+      }
     }
     ctx.restore();
   }

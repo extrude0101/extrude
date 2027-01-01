@@ -248,6 +248,17 @@
             <span style="color:#e5a95a">Concept</span>
           </div>
           <div class="struct-warn-banner">NOT FOR CONSTRUCTION — Preliminary gravity concept only. Soil test, seismic 3D FEA, rebar/BBS &amp; licensed structural engineer sign-off required.</div>
+          <div class="struct-sheet-tabs" data-st-sheets role="tablist" aria-label="AutoCAD structural sheet">
+            <button type="button" class="af-pareto-tab is-active" data-st-sheet="framing" title="S-101 Framing Plan: Grid, Beams &amp; Columns (no footings clutter)">S-101 Framing</button>
+            <button type="button" class="af-pareto-tab" data-st-sheet="foundation" title="S-102 Foundation Plan: Grid, Columns &amp; Footing Pads only">S-102 Footings</button>
+          </div>
+          <div class="struct-key">
+            <span><i style="background:#a3556a"></i>Pillar (col)</span>
+            <span><i style="background:#6ca2cc"></i>Beam</span>
+            <span><i style="background:#e5a95a"></i>Span &gt;5m</span>
+            <span><i style="background:#e8ca8a"></i>Base pad</span>
+            <span><i style="background:#e06c75"></i>Overlap</span>
+          </div>
           <div class="af-row">
             <label for="st-storeys">Storeys</label>
             <select id="st-storeys" data-st-storeys>
@@ -689,7 +700,7 @@
 
   <script src="sync.js"></script>
   <script src="cad-kernel.js"></script>
-  <script src="structural.js?v=1"></script>
+  <script src="structural.js?v=2"></script>
   <script src="cad-export.js?v=2"></script>
   <script src="lbm.js"></script>
   <script src="lbm3d-worker.js?v=2"></script>
