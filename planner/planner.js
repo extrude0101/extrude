@@ -443,6 +443,7 @@
     struct: null,
     airflow: { speed: 1, reverse: false, phase: 0, useLBM: true, windDeg: 0, showDeadZones: true, proposal: null },
     cfd3d: { active: false, slice: 0.48, uInMs: 1.5, deltaTC: 6, colorMode: 'speed' },
+    glb3d: true,
     osnap: null,
     topo: null,
     showFloorGhost: true,
@@ -544,6 +545,8 @@
   const afApplyBtn = document.querySelector('[data-af-apply]');
   const afDiscardBtn = document.querySelector('[data-af-discard]');
   const cfd3dToggle = document.querySelector('[data-overlay-3d="cfd"]');
+  const glb3dToggle = document.querySelector('[data-overlay-3d="glb"]');
+  const webglCanvas = document.getElementById('planner-webgl');
   const cfd3dPanel = document.querySelector('[data-cfd3d-panel]');
   const cfd3dSlice = document.querySelector('[data-cfd3d-slice]');
   const cfd3dSpeed = document.querySelector('[data-cfd3d-speed]');
@@ -1525,8 +1528,19 @@
       if (state.keys.has('a') || state.keys.has('arrowleft')) { state.walk.x -= rx * speed; state.walk.y -= ry * speed; }
       renderWalk();
     } else if (state.mode === '3d') {
-      render3D();
+      const useGlb = state.glb3d && !state.cfd3d.active && !state.overlays.structure && window.EXTRUDE_GLB3D && webglCanvas;
+      if (useGlb) {
+        window.EXTRUDE_GLB3D.show(webglCanvas, state.plan, {
+          lightPaper: prefs.canvasTheme === 'light',
+          eveningMood: state.eveningMood,
+          stackFloors: state.stackFloors3d
+        });
+      } else {
+        if (window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.hide();
+        render3D();
+      }
     } else {
+      if (window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.hide();
       ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
       render2D(ctx, state.width, state.height);
     }
@@ -1557,6 +1571,8 @@
     overlayBarEl.hidden = mode !== '2d';
     if (airflowPanel) airflowPanel.hidden = mode !== '2d' || !state.overlays.airflow;
     if (cfd3dToggle) cfd3dToggle.hidden = mode !== '3d';
+    if (glb3dToggle) glb3dToggle.hidden = mode !== '3d';
+    if (mode !== '3d' && window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.hide();
     if (structPanel) structPanel.hidden = (mode !== '2d' && mode !== '3d') || !state.overlays.structure;
     if (cfd3dPanel) cfd3dPanel.hidden = mode !== '3d' || !state.cfd3d.active;
     walkControls.hidden = mode !== 'walk';
@@ -1669,7 +1685,8 @@
 
       const info = document.createElement('button');
       info.type = 'button'; info.className = 'catalog-info';
-      info.innerHTML = `<span class="catalog-name">${entry.name}<span class="catalog-asset-badge">Procedural 3D</span></span><span class="catalog-size">${entry.w} × ${entry.d} × ${entry.h} mm</span>`;
+      const badgeLbl = entry.assetKind === 'cc0-glb' ? 'CC0 3D GLB' : 'Procedural 3D';
+      info.innerHTML = `<span class="catalog-name">${entry.name}<span class="catalog-asset-badge${entry.assetKind === 'cc0-glb' ? ' is-glb' : ''}">${badgeLbl}</span></span><span class="catalog-size">${entry.w} × ${entry.d} × ${entry.h} mm</span>`;
       info.addEventListener('click', () => addFurniture(entry));
 
       const isFav = prefs.favorites.includes(entry.id);
@@ -2704,7 +2721,11 @@
   document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.getAttribute('data-tool'))));
   document.querySelectorAll('[data-panel-tab]').forEach((b) => b.addEventListener('click', () => switchPanel(b.getAttribute('data-panel-tab'))));
   document.querySelectorAll('[data-load-template]').forEach((b) => b.addEventListener('click', () => loadTemplate(b.getAttribute('data-load-template'))));
-  document.querySelectorAll('[data-cam-preset]').forEach((b) => b.addEventListener('click', () => applyCamPreset(b.getAttribute('data-cam-preset'))));
+  document.querySelectorAll('[data-cam-preset]').forEach((b) => b.addEventListener('click', () => {
+    const preset = b.getAttribute('data-cam-preset');
+    applyCamPreset(preset);
+    if (state.glb3d && !state.cfd3d.active && !state.overlays.structure && window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.setPreset(preset);
+  }));
   document.querySelectorAll('[data-overlay]').forEach((b) => b.addEventListener('click', () => toggleOverlay(b.getAttribute('data-overlay'))));
 
   undoBtn.addEventListener('click', undo);
@@ -2844,6 +2865,12 @@
     triggerDownload(new Blob([txt], { type: 'text/plain' }), `${slugTitle()}-blockMeshDict`);
     showToast('Exported OpenFOAM blockMeshDict');
   }));
+  glb3dToggle && glb3dToggle.addEventListener('click', () => {
+    state.glb3d = !state.glb3d;
+    glb3dToggle.setAttribute('aria-pressed', String(state.glb3d));
+    if (!state.glb3d && window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.hide();
+    showToast(state.glb3d ? 'Real CC0 3D GLB viewer enabled' : 'Classic cutaway 3D view');
+  });
   cfd3dToggle && cfd3dToggle.addEventListener('click', () => {
     state.cfd3d.active = !state.cfd3d.active;
     cfd3dToggle.setAttribute('aria-pressed', String(state.cfd3d.active));
@@ -2961,6 +2988,7 @@
   document.addEventListener('keyup', (e) => state.keys.delete(e.key.toLowerCase()));
 
   function resize() {
+    if (window.EXTRUDE_GLB3D) window.EXTRUDE_GLB3D.resize();
     const rect = viewport.getBoundingClientRect();
     state.width = Math.max(240, Math.round(rect.width));
     state.height = Math.max(220, Math.round(rect.height));

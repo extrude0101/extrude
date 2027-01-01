@@ -159,6 +159,7 @@
       <!-- Main Drafting / 3D Canvas Viewport -->
       <main class="viewport" data-viewport>
         <canvas id="planner-canvas" tabindex="0" aria-label="EXTRUDE drafting and 3D room canvas"></canvas>
+        <canvas id="planner-webgl" class="planner-webgl" hidden aria-label="EXTRUDE real 3D PBR furniture view"></canvas>
 
         <!-- Floor Switcher Bar (top-left of canvas) -->
         <div class="floor-bar" data-floor-bar role="region" aria-label="Floor levels">
@@ -183,6 +184,7 @@
           <button type="button" data-cam-preset="room">Room</button>
           <button type="button" data-cam-preset="eye">Eye</button>
           <button type="button" data-cam-preset="reset">Reset</button>
+          <button type="button" data-overlay-3d="glb" aria-pressed="true" title="Toggle real CC0 3D GLB furniture viewer (Three.js)">GLB 3D</button>
           <button type="button" data-overlay-3d="cfd" aria-pressed="false" title="Toggle real 3D D3Q19 Lattice-Boltzmann CFD vectors">3D CFD</button>
         </div>
 
@@ -713,6 +715,14 @@
   <script src="vent-optimizer.js"></script>
   <script src="catalog.js"></script>
   <script src="checks.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+  <script type="module" src="scene3d-glb.js?v=1"></script>
   <script src="planner.js"></script>
 </body>
 </html>

@@ -730,6 +730,51 @@
     return [box(x0, x1, y0, y1, 0, h, topCol, sideA, sideB)];
   }
 
+  // Local CC0 1.0 Kenney Furniture Kit .glb mapping (zero hotlinking)
+  const GLB_MAP = {
+    'bed-double': 'bedDouble.glb',
+    'bed-single': 'bedSingle.glb',
+    'sofa-3': 'loungeSofa.glb',
+    'sofa-2': 'loungeDesignSofa.glb',
+    'sofa-l': 'loungeSofaCorner.glb',
+    'chair-lounge': 'loungeChair.glb',
+    'chair-dining': 'chairCushion.glb',
+    'chair-office': 'chairDesk.glb',
+    'table-coffee': 'tableCoffee.glb',
+    'table-dining': 'table.glb',
+    'table-round': 'tableRound.glb',
+    'table-desk': 'desk.glb',
+    'wardrobe': 'bookcaseClosedWide.glb',
+    'bookshelf': 'bookcaseOpen.glb',
+    'nightstand': 'cabinetBedDrawer.glb',
+    'console': 'cabinetTelevision.glb',
+    'kitchen-run': 'kitchenCabinet.glb',
+    'kitchen-island': 'kitchenBar.glb',
+    'fridge': 'kitchenFridgeLarge.glb',
+    'bath-shower': 'shower.glb',
+    'bath-tub': 'bathtub.glb',
+    'bath-toilet': 'toilet.glb',
+    'bath-vanity': 'bathroomSink.glb',
+    'light-downlight': 'lampSquareCeiling.glb',
+    'light-sconce': 'lampWall.glb',
+    'lamp-floor': 'lampRoundFloor.glb',
+    'lamp-table': 'lampRoundTable.glb',
+    'plant-large': 'pottedPlant.glb',
+    'plant-small': 'plantSmall1.glb',
+    'rug-rect': 'rugRectangle.glb',
+    'ottoman': 'loungeSofaOttoman.glb'
+  };
+  for (const it of ITEMS) {
+    if (GLB_MAP[it.id]) {
+      it.modelPath = `../assets/kenney-furniture/${GLB_MAP[it.id]}`;
+      it.assetKind = 'cc0-glb';
+      it.source = 'Kenney Furniture Kit (CC0 1.0 Public Domain)';
+    } else {
+      it.modelPath = null;
+      it.assetKind = 'procedural-3d';
+    }
+  }
+
   window.EXTRUDE_CATALOG = {
     CATEGORIES,
     FINISH_PALETTES,
